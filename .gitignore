@@ -6,3 +6,6 @@ coverage
 .vite
 playwright-report
 test-results
+training/data/
+training/__pycache__/
+__pycache__/

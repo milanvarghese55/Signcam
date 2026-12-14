@@ -5,10 +5,12 @@ import { readHandedness } from './lib/hand';
 import { memeById, memeSrc, MEMES } from './lib/memes';
 import { currentForeheadDist, makeMotionSample, readMotion, type MotionSample } from './lib/motion';
 import { evaluatePoses, type MemeId, type PoseObservation } from './lib/poses';
-import { EMPTY_HOLD, MEME_HOLD, SIGN_HOLD, stepHold, type HoldState } from './lib/smoothing';
+import { EMPTY_HOLD, MEME_HOLD, SIGN_HOLD, majorityLabel, stepHold, type HoldState } from './lib/smoothing';
+import { modelFeatureVector } from './lib/model-features';
+import type { CalibrationSample } from './lib/calibration';
 import { reduceTranscript, type TranscriptAction } from './lib/transcript';
 import { describeCameraError, loadVision, openCamera, type VisionSuite } from './camera/vision';
-import { sampleObservation } from './demo/sample';
+import { sampleObservation, type SampleClip } from './demo/sample';
 import { drawHands, drawPose, drawVideoMirrored, paintBackdrop } from './ui/draw';
 
 type Mode = 'sign' | 'meme';
@@ -20,6 +22,7 @@ const $ = <T extends HTMLElement>(id: string) => {
 };
 
 export function startApp(): void {
+  const CALIBRATION_KEY = 'signcam.calibration';
   const video = $<HTMLVideoElement>('video');
   const canvas = $<HTMLCanvasElement>('canvas');
   const viewport = $<HTMLDivElement>('viewport');
@@ -41,6 +44,9 @@ export function startApp(): void {
   let sampling = false;
   let activeMeme: MemeId | null = null;
   let latestHit: SignHit | null = null;
+  let labelHistory: (string | null)[] = [];
+  let calibration: CalibrationSample[] = loadCalibration();
+  let teaching: string | null = null;
 
   const liveLabel = $<HTMLParagraphElement>('live-label');
   const confidenceBar = $<HTMLDivElement>('confidence-bar');
@@ -62,6 +68,8 @@ export function startApp(): void {
   renderWords();
   renderMemeGrid();
   renderTranscript();
+  renderTeachLetters();
+  renderTeach();
 
   $<HTMLButtonElement>('tab-sign').addEventListener('click', () => setMode('sign'));
   $<HTMLButtonElement>('tab-meme').addEventListener('click', () => setMode('meme'));
@@ -81,6 +89,44 @@ export function startApp(): void {
   $<HTMLButtonElement>('btn-clear').addEventListener('click', () => commitAction({ type: 'clear' }));
   $<HTMLButtonElement>('btn-copy').addEventListener('click', () => void copyTranscript());
   snapButton.addEventListener('click', () => snap());
+  $<HTMLButtonElement>('teach-toggle').addEventListener('click', () => {
+    const panel = $<HTMLDivElement>('teach-panel');
+    panel.hidden = !panel.hidden;
+  });
+  $<HTMLButtonElement>('teach-record').addEventListener('click', () => {
+    const selected = document.querySelector<HTMLElement>('#teach-letters .cell.active');
+    teaching = selected?.dataset.letter ?? teaching;
+    if (!teaching) return;
+    calibration = calibration.filter((sample) => sample.label !== teaching);
+    saveCalibration();
+  });
+  $<HTMLButtonElement>('teach-clear').addEventListener('click', () => {
+    calibration = [];
+    teaching = null;
+    saveCalibration();
+  });
+  $<HTMLButtonElement>('teach-export').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(calibration)], { type: 'application/json' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'signcam-calibration.json';
+    link.click();
+    URL.revokeObjectURL(link.href);
+  });
+  $<HTMLButtonElement>('teach-import').addEventListener('click', () => $<HTMLInputElement>('teach-file').click());
+  $<HTMLInputElement>('teach-file').addEventListener('change', async (event) => {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text()) as CalibrationSample[];
+      if (!Array.isArray(parsed)) return;
+      calibration = parsed.filter((row) => row && typeof row.label === 'string' && Array.isArray(row.features));
+      teaching = null;
+      saveCalibration();
+    } catch {
+      statusLine.textContent = 'That calibration file could not be read.';
+    }
+  });
   video.addEventListener('loadedmetadata', fitCanvas);
 
   requestAnimationFrame(tick);
@@ -91,6 +137,7 @@ export function startApp(): void {
     memeHold = { ...EMPTY_HOLD };
     motion = [];
     latestHit = null;
+    labelHistory = [];
     $<HTMLButtonElement>('tab-sign').classList.toggle('active', next === 'sign');
     $<HTMLButtonElement>('tab-meme').classList.toggle('active', next === 'meme');
     $<HTMLButtonElement>('tab-sign').setAttribute('aria-selected', String(next === 'sign'));
@@ -168,15 +215,17 @@ export function startApp(): void {
     lastFrame = now;
     fpsEl.textContent = `${Math.round(fps)} fps`;
 
-    const sample = sampling ? sampleObservation(mode, now - sampleStarted) : null;
-    if (sampling && !sample) {
+    const clip: SampleClip | null = sampling ? sampleObservation(mode, now - sampleStarted) : null;
+    if (sampling && !clip) {
       sampling = false;
       sampleBadge.hidden = true;
     }
-    const seen = sample ?? detect(now);
-    const fromCamera = !sample && video.readyState >= 2;
+    const seen = clip?.observation ?? detect(now);
+    const aspect = clip?.aspect ?? (video.videoWidth > 0 && video.videoHeight > 0 ? video.videoWidth / video.videoHeight : 1);
+    seen.aspect = aspect;
+    const fromCamera = !clip && video.readyState >= 2;
     paint(seen, fromCamera);
-    if (mode === 'sign') updateSign(seen, now);
+    if (mode === 'sign') updateSign(seen, now, aspect);
     else updateMeme(seen, now);
     renderDebug(seen);
   }
@@ -211,21 +260,41 @@ export function startApp(): void {
     if (seen.hands.length) drawHands(ctx!, seen.hands, canvas.width, canvas.height, mirror);
   }
 
-  function updateSign(seen: PoseObservation, now: number): void {
+  function updateSign(seen: PoseObservation, now: number, aspect: number): void {
     const hand = seen.hands[0];
     motion = motion.filter((sample) => now - sample.t <= 900);
     let hit: SignHit | null = null;
     if (hand) {
-      motion.push(makeMotionSample(hand.landmarks, now, seen.face));
+      motion.push(makeMotionSample(hand.landmarks, now, seen.face, aspect));
+      const vector = modelFeatureVector(hand.landmarks, aspect);
+      if (teaching && vector) {
+        calibration.push({ label: teaching, features: vector });
+        const mine = calibration.filter((sample) => sample.label === teaching);
+        if (mine.length >= 24) {
+          teaching = null;
+          saveCalibration();
+          renderTeach();
+        } else {
+          renderTeach();
+        }
+      }
       hit = classifySign(hand.landmarks, hand.handedness, {
         motion: readMotion(motion),
         foreheadDist: currentForeheadDist(motion),
+        aspect,
+        personal: calibration,
       });
     }
     latestHit = hit;
+    labelHistory.push(hit && hit.kind !== 'none' ? hit.label : null);
+    if (labelHistory.length > 12) labelHistory = labelHistory.slice(-12);
+    const smoothed = majorityLabel(labelHistory);
     const step = stepHold(
       signHold,
-      { label: commitLabel(hit), confidence: hit?.confidence ?? 0 },
+      {
+        label: smoothed,
+        confidence: hit && smoothed === hit.label ? hit.confidence : hit?.confidence ?? 0,
+      },
       now,
       SIGN_HOLD,
     );
@@ -341,7 +410,7 @@ export function startApp(): void {
       ['hands', String(seen.hands.length)],
       ['label', latestHit?.label || '—'],
       ['confidence', latestHit ? latestHit.confidence.toFixed(2) : '—'],
-      ['nearest', latestHit?.nearest.slice(0, 3).map((item) => `${item.label} ${item.distance.toFixed(2)}`).join('  ') || '—'],
+      ['top 3', latestHit?.nearest.map((item) => `${item.label} ${Math.round(item.probability * 100)}%`).join('  ') || '—'],
       ['ext T I M R P', features ? features.extension.map((value) => value.toFixed(2)).join(' ') : '—'],
       ['fingerUp', features ? features.fingerUp.toFixed(2) : '—'],
       ['thumbFold', features ? features.thumbFold.toFixed(2) : '—'],
@@ -388,6 +457,50 @@ export function startApp(): void {
     }
   }
 
+  function loadCalibration(): CalibrationSample[] {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(CALIBRATION_KEY) ?? '[]') as CalibrationSample[];
+      return Array.isArray(parsed) ? parsed.filter((row) => row && typeof row.label === 'string' && Array.isArray(row.features)) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveCalibration(): void {
+    localStorage.setItem(CALIBRATION_KEY, JSON.stringify(calibration));
+    renderTeach();
+  }
+
+  function renderTeach(): void {
+    const status = $<HTMLParagraphElement>('teach-status');
+    const counts = new Map<string, number>();
+    for (const sample of calibration) counts.set(sample.label, (counts.get(sample.label) ?? 0) + 1);
+    const recording = teaching ? `Recording ${teaching}: ${counts.get(teaching) ?? 0}/24. Hold still.` : '';
+    const saved = [...counts.entries()].map(([letter, count]) => `${letter} ${count}`).join('  ');
+    status.textContent = [recording, saved ? `Saved: ${saved}` : 'No personal samples yet.'].filter(Boolean).join(' ');
+    document.querySelectorAll<HTMLElement>('#teach-letters .cell').forEach((cell) => {
+      cell.classList.toggle('recording', cell.dataset.letter === teaching);
+    });
+  }
+
+  function renderTeachLetters(): void {
+    const box = $<HTMLDivElement>('teach-letters');
+    for (const entry of ALPHABET) {
+      if (entry.letter === 'J' || entry.letter === 'Z') continue;
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      cell.className = 'cell';
+      cell.dataset.letter = entry.letter;
+      cell.textContent = entry.letter;
+      cell.addEventListener('click', () => {
+        teaching = null;
+        box.querySelectorAll('.cell').forEach((other) => other.classList.toggle('active', other === cell));
+        renderTeach();
+      });
+      box.append(cell);
+    }
+  }
+
   function renderMemeGrid(): void {
     const grid = $<HTMLDivElement>('meme-grid');
     for (const meme of MEMES) {
@@ -413,11 +526,6 @@ function toPoints(points: { x: number; y: number; z?: number }[]): Landmark[] {
   return points.map((point) => ({ x: point.x, y: point.y, z: point.z }));
 }
 
-function commitLabel(hit: SignHit | null): string | null {
-  if (!hit || hit.kind === 'none' || !hit.label) return null;
-  return hit.label;
-}
-
 function pretty(label: string): string {
   if (label === 'space') return 'space';
   if (label === 'delete') return 'delete';
@@ -438,7 +546,7 @@ function setMeter(bar: HTMLElement, num: HTMLElement, value: number): void {
 }
 
 function highlightLetter(label: string | null): void {
-  document.querySelectorAll<HTMLElement>('.cell').forEach((cell) => {
+  document.querySelectorAll<HTMLElement>('#chart .cell').forEach((cell) => {
     cell.classList.toggle('active', Boolean(label) && cell.dataset.letter === label);
   });
 }
