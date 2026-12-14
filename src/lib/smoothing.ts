@@ -29,12 +29,35 @@ export interface HoldOptions {
 }
 
 export const SIGN_HOLD: HoldOptions = {
-  holdMs: 1000,
-  repeatMs: 1300,
-  graceMs: 180,
-  minConfidence: 0.58,
+  holdMs: 800,
+  repeatMs: 1100,
+  graceMs: 200,
+  minConfidence: 0.4,
   cooldownMs: 0,
 };
+
+/** Majority label over a short window. Flicker between two letters does not win. */
+export function majorityLabel(history: (string | null)[], window = 8): string | null {
+  const recent = history.slice(-window);
+  const counts = new Map<string, number>();
+  for (const label of recent) {
+    if (!label) continue;
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  let best: string | null = null;
+  let bestCount = 0;
+  for (const [label, count] of counts) {
+    if (count > bestCount) {
+      best = label;
+      bestCount = count;
+    }
+  }
+  if (best && bestCount >= 4) return best;
+  for (let i = recent.length - 1; i >= 0; i--) {
+    if (recent[i]) return recent[i];
+  }
+  return null;
+}
 
 export const MEME_HOLD: HoldOptions = {
   holdMs: 700,

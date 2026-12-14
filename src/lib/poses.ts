@@ -24,6 +24,8 @@ export interface PoseObservation {
   hands: ObservedHand[];
   face: Landmark[] | null;
   pose: Landmark[] | null;
+  /** Image width / height. 1 when the coordinates are already isotropic. */
+  aspect?: number;
 }
 
 export interface PoseScore {
@@ -268,11 +270,29 @@ const SCORERS: { id: MemeId; score: (input: PoseObservation, scale: number | nul
  * Score every meme pose. `best` is set only when one pose is clearly ahead,
  * so a shrug doesn't also fire as crossed arms.
  */
+function withAspect(input: PoseObservation): PoseObservation {
+  const aspect = input.aspect && input.aspect > 0.2 ? input.aspect : 1;
+  if (aspect === 1) return input;
+  const scale = (point: Landmark): Landmark => ({
+    x: point.x * aspect,
+    y: point.y,
+    z: (point.z ?? 0) * aspect,
+  });
+  return {
+    ...input,
+    hands: input.hands.map((hand) => ({ ...hand, landmarks: hand.landmarks.map(scale) })),
+    face: input.face?.map(scale) ?? null,
+    pose: input.pose?.map(scale) ?? null,
+    aspect: 1,
+  };
+}
+
 export function evaluatePoses(input: PoseObservation): PoseEvaluation {
-  const scale = faceWidth(input.face);
+  const frame = withAspect(input);
+  const scale = faceWidth(frame.face);
   const scores = SCORERS.map(({ id, score }) => ({
     id,
-    score: clamp(score(input, scale), 0, 1),
+    score: clamp(score(frame, scale), 0, 1),
   })).sort((a, b) => b.score - a.score);
   const [first, second] = scores;
   const margin = first.score - (second?.score ?? 0);

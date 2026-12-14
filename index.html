@@ -82,6 +82,24 @@
             <button id="btn-clear" type="button">Clear</button>
             <button id="btn-copy" type="button">Copy</button>
           </div>
+          <div class="teach">
+            <button id="teach-toggle" type="button">Teach your hand</button>
+            <div id="teach-panel" hidden>
+              <p class="fine">
+                Pick a letter, hold your shape, and press Record. About 24 samples are saved in this
+                browser and then take priority over the general model.
+              </p>
+              <div id="teach-letters" class="chart"></div>
+              <p id="teach-status" class="fine">No personal samples yet.</p>
+              <div class="actions">
+                <button id="teach-record" type="button">Record</button>
+                <button id="teach-export" type="button">Export</button>
+                <button id="teach-import" type="button">Import</button>
+                <button id="teach-clear" type="button">Clear</button>
+                <input id="teach-file" type="file" accept="application/json" hidden />
+              </div>
+            </div>
+          </div>
           <h2>Also recognised</h2>
           <ul id="word-list" class="words"></ul>
           <h2>Alphabet</h2>

@@ -1,8 +1,15 @@
 import type { Landmark } from '../lib/geometry';
 import type { PoseObservation } from '../lib/poses';
-import { placeHand, placeLandmarkAt, shape, SHAPES } from '../lib/synthetic';
+import recorded from './sample-letter.json';
+import { placeLandmarkAt, shape } from '../lib/synthetic';
 
 export type DemoMode = 'sign' | 'meme';
+
+export interface SampleClip {
+  observation: PoseObservation;
+  /** Aspect the recorded hand was classified with. Synthetic clips use 1. */
+  aspect: number;
+}
 
 function demoFace(yaw = 0): Landmark[] {
   const cx = 0.5;
@@ -37,14 +44,16 @@ function shrugPose(): Landmark[] {
  * A short canned performance so the UI can be tried without posing.
  * Returns null when the clip is over.
  */
-export function sampleObservation(mode: DemoMode, elapsedMs: number): PoseObservation | null {
+export function sampleObservation(mode: DemoMode, elapsedMs: number): SampleClip | null {
   if (mode === 'sign') {
-    const spec = elapsedMs < 1700 ? SHAPES.L : elapsedMs < 3000 ? SHAPES.space : elapsedMs < 4600 ? SHAPES.Y : null;
-    if (!spec) return null;
+    if (elapsedMs > 4000) return null;
     return {
-      hands: [{ landmarks: placeHand(spec, { x: 0.52, y: 0.66, size: 0.3 }), handedness: 'Right' }],
-      face: null,
-      pose: null,
+      aspect: recorded.aspect,
+      observation: {
+        hands: [{ landmarks: recorded.landmarks, handedness: 'Right' }],
+        face: null,
+        pose: null,
+      },
     };
   }
 
@@ -52,13 +61,16 @@ export function sampleObservation(mode: DemoMode, elapsedMs: number): PoseObserv
     const seen = demoFace(0);
     const finger = shape({ curl: [0.5, 0.02, 0.96, 0.96, 0.96], thumbOut: 0.3 });
     return {
-      hands: [{ landmarks: placeLandmarkAt(finger, 8, seen[13], 0.11), handedness: 'Right' }],
-      face: seen,
-      pose: null,
+      aspect: 1,
+      observation: {
+        hands: [{ landmarks: placeLandmarkAt(finger, 8, seen[13], 0.11), handedness: 'Right' }],
+        face: seen,
+        pose: null,
+      },
     };
   }
   if (elapsedMs < 4800) {
-    return { hands: [], face: demoFace(0), pose: shrugPose() };
+    return { aspect: 1, observation: { hands: [], face: demoFace(0), pose: shrugPose() } };
   }
   return null;
 }

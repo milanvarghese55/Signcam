@@ -41,23 +41,43 @@ export function readHandedness(label: string | undefined): Handedness {
 }
 
 /**
- * Translate the wrist to the origin, scale by palm size (wrist → middle MCP),
- * and mirror a left hand so the thumb sits on the −x side.
- * Image y still increases downward, matching MediaPipe.
- * Depth is wrist-relative and scaled the same way: smaller z is closer to the camera.
+ * Put a hand into a right-hand, palm-sized frame.
+ *
+ * MediaPipe's x and z are divided by image width and y by image height, so a
+ * 16:9 frame stretches every horizontal distance. `aspect` is width/height and
+ * undoes that before any angle or distance is computed.
+ *
+ * Chirality comes from the landmark cross product, not from MediaPipe's
+ * Left/Right label. That label is predicted as if the frame were a mirrored
+ * selfie, and this app feeds it the raw camera image, so the label is often
+ * swapped. The label is only a fallback when the fingers are stacked and the
+ * cross product is ~0.
  */
-export function normaliseHand(raw: Landmark[], handedness: Handedness): Landmark[] {
+export function normaliseHand(raw: Landmark[], handedness: Handedness, aspect = 1): Landmark[] {
   if (raw.length < 21) {
     throw new Error(`Expected 21 hand landmarks, received ${raw.length}`);
   }
-  const wrist = raw[LM.WRIST];
-  const palm = Math.max(dist2d(wrist, raw[LM.MIDDLE_MCP]), 1e-6);
-  const mirror = handedness === 'Left' ? -1 : 1;
-  const wz = wrist.z ?? 0;
-  return raw.map((p) => ({
-    x: ((p.x - wrist.x) / palm) * mirror,
-    y: (p.y - wrist.y) / palm,
-    z: ((p.z ?? 0) - wz) / palm,
+  const safeAspect = Number.isFinite(aspect) && aspect > 0.2 ? aspect : 1;
+  const scaled = raw.map((p) => ({
+    x: p.x * safeAspect,
+    y: p.y,
+    z: (p.z ?? 0) * safeAspect,
+  }));
+  const wrist = scaled[LM.WRIST];
+  const rel = scaled.map((p) => ({
+    x: p.x - wrist.x,
+    y: p.y - wrist.y,
+    z: (p.z ?? 0) - (wrist.z ?? 0),
+  }));
+  const index = rel[LM.INDEX_MCP];
+  const pinky = rel[LM.PINKY_MCP];
+  const cross = index.x * pinky.y - index.y * pinky.x;
+  const mirror = Math.abs(cross) < 1e-4 ? (handedness === 'Left' ? -1 : 1) : cross < 0 ? -1 : 1;
+  const palm = Math.max(dist2d({ x: 0, y: 0 }, rel[LM.MIDDLE_MCP]), 1e-6);
+  return rel.map((p) => ({
+    x: (p.x / palm) * mirror,
+    y: p.y / palm,
+    z: (p.z ?? 0) / palm,
   }));
 }
 
@@ -193,8 +213,8 @@ export function featuresFromNormalised(lm: Landmark[]): HandFeatures {
   };
 }
 
-export function extractFeatures(raw: Landmark[], handedness: Handedness): HandFeatures {
-  return featuresFromNormalised(normaliseHand(raw, handedness));
+export function extractFeatures(raw: Landmark[], handedness: Handedness, aspect = 1): HandFeatures {
+  return featuresFromNormalised(normaliseHand(raw, handedness, aspect));
 }
 
 /** Map features into a 0–1 vector for the nearest-neighbour classifier. */

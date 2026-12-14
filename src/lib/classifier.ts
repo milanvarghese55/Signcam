@@ -1,20 +1,17 @@
-import { clamp } from './geometry';
-import {
-  extractFeatures,
-  toVector,
-  weightedDistance,
-  type HandFeatures,
-  type Handedness,
-} from './hand';
+import { personalVote, type CalibrationSample } from './calibration';
 import type { Landmark } from './geometry';
+import { extractFeatures, type HandFeatures, type Handedness } from './hand';
+import { predictLetters } from './mlp';
+import { modelFeatureVector } from './model-features';
 import { STILL_CUES, type MotionCues } from './motion';
-import { LETTER_TEMPLATES, type LetterTemplate } from './templates';
 
 export type SignKind = 'letter' | 'word' | 'space' | 'delete' | 'none';
 
 export interface Neighbour {
   label: string;
+  /** 1 − probability, kept so older debug reads still sort "lower is better". */
   distance: number;
+  probability: number;
 }
 
 export interface SignHit {
@@ -30,10 +27,13 @@ export interface SignContext {
   motion?: MotionCues;
   /** Middle-knuckle to forehead, divided by face width. */
   foreheadDist?: number | null;
+  /** Image width / height. Fixes MediaPipe's width-vs-height normalisation. */
+  aspect?: number;
+  personal?: CalibrationSample[];
 }
 
-/** Farther than this from every template, the hand is "unknown" rather than a wild guess. */
-export const REJECT_DISTANCE = 0.2;
+const FIST_LETTERS = new Set(['A', 'E', 'M', 'N', 'S', 'T']);
+const FLAT_LETTERS = new Set(['B', 'C']);
 
 const ext = (features: HandFeatures) => ({
   thumb: features.extension[0],
@@ -51,24 +51,6 @@ function fourDown(features: HandFeatures, max = 0.48): boolean {
   return features.extension.slice(1).every((value) => value <= max);
 }
 
-export function nearestLetters(
-  vector: number[],
-  templates: readonly LetterTemplate[] = LETTER_TEMPLATES,
-): Neighbour[] {
-  return templates
-    .map((template) => ({
-      label: template.label,
-      distance: weightedDistance(vector, template.vector),
-    }))
-    .sort((a, b) => a.distance - b.distance);
-}
-
-function letterConfidence(best: number, second: number): number {
-  const closeness = clamp(1 - best / REJECT_DISTANCE, 0, 1);
-  const separation = clamp((second - best) / 0.08, 0, 1);
-  return closeness * 0.55 + separation * 0.45;
-}
-
 function hit(
   kind: SignKind,
   label: string,
@@ -79,20 +61,43 @@ function hit(
   return { kind, label, confidence, features, nearest };
 }
 
+function asNeighbours(ranking: { label: string; probability: number }[]): Neighbour[] {
+  return ranking.slice(0, 3).map((row) => ({
+    label: row.label,
+    probability: row.probability,
+    distance: 1 - row.probability,
+  }));
+}
+
 /**
- * Classify one hand. Static gestures and a few motion words are rules;
- * the 24 static letters are weighted 1-NN against `LETTER_TEMPLATES`.
- * J and Z are the I and the index-point shapes plus a motion cue.
+ * A whole-word sign may replace a letter only when the network already thinks
+ * the hand is that family of shapes, or when it is not confident. That stops
+ * "thank you" from swallowing every other letter.
+ */
+function allowsWord(
+  top: { label: string; probability: number } | undefined,
+  compatible: Set<string>,
+): boolean {
+  if (!top || top.probability < 0.55) return true;
+  return compatible.has(top.label);
+}
+
+/**
+ * Classify one hand. Static letters come from the trained network, optionally
+ * overridden by this user's saved samples. J and Z stay motion heuristics.
  */
 export function classifySign(
   landmarks: Landmark[],
   handedness: Handedness,
   context: SignContext = {},
 ): SignHit {
-  const features = extractFeatures(landmarks, handedness);
-  const nearest = nearestLetters(toVector(features));
+  const aspect = context.aspect ?? 1;
+  const features = extractFeatures(landmarks, handedness, aspect);
+  const ranking = predictLetters(landmarks, aspect) ?? [];
+  const nearest = asNeighbours(ranking);
   const motion = context.motion ?? STILL_CUES;
   const fingers = ext(features);
+  const top = ranking[0];
   const none = hit('none', '', 0, features, nearest);
 
   if (
@@ -130,13 +135,19 @@ export function classifySign(
 
   const flat = fourUp(features, 0.72) && features.fingerUp > 0.4;
   const atForehead = context.foreheadDist != null && context.foreheadDist < 0.5;
-  if (flat && (motion.wave || atForehead)) {
+  if (flat && (motion.wave || atForehead) && allowsWord(top, FLAT_LETTERS)) {
     return hit('word', 'hello', 0.86, features, nearest);
   }
-  if (flat && motion.leavingChin) {
+  if (flat && motion.leavingChin && allowsWord(top, FLAT_LETTERS)) {
     return hit('word', 'thank you', 0.86, features, nearest);
   }
-  if (fourDown(features) && features.thumbDown < 0.55 && features.fingerUp > 0.45 && motion.nod) {
+  if (
+    fourDown(features) &&
+    features.thumbDown < 0.55 &&
+    features.fingerUp > 0.45 &&
+    motion.nod &&
+    allowsWord(top, FIST_LETTERS)
+  ) {
     return hit('word', 'yes', 0.84, features, nearest);
   }
 
@@ -147,7 +158,7 @@ export function classifySign(
     fingers.ring < 0.55 &&
     fingers.thumb < 0.82 &&
     features.fingerUp > 0.45;
-  if (iShape && motion.pinkyFlick) {
+  if ((iShape || top?.label === 'I') && motion.pinkyFlick) {
     return hit('letter', 'J', 0.8, features, nearest);
   }
 
@@ -157,7 +168,7 @@ export function classifySign(
     fingers.ring < 0.5 &&
     fingers.pinky < 0.5 &&
     features.fingerUp > 0.45;
-  if (indexPoint && motion.indexZigzag) {
+  if ((indexPoint || top?.label === 'D' || top?.label === 'G') && motion.indexZigzag) {
     return hit('letter', 'Z', 0.78, features, nearest);
   }
 
@@ -171,9 +182,15 @@ export function classifySign(
     return hit('space', 'space', 0.9, features, nearest);
   }
 
-  const best = nearest[0];
-  const second = nearest[1];
-  if (!best || !second) return none;
-  if (best.distance > REJECT_DISTANCE || second.distance - best.distance < 0.03) return none;
-  return hit('letter', best.label, letterConfidence(best.distance, second.distance), features, nearest);
+  const vector = modelFeatureVector(landmarks, aspect);
+  const personal = vector && context.personal?.length ? personalVote(vector, context.personal) : null;
+  if (personal) {
+    return hit('letter', personal.label, personal.probability, features, [
+      { label: personal.label, probability: personal.probability, distance: personal.distance },
+      ...nearest.filter((row) => row.label !== personal.label),
+    ].slice(0, 3));
+  }
+
+  if (!top || top.probability < 0.22) return none;
+  return hit('letter', top.label, top.probability, features, nearest);
 }

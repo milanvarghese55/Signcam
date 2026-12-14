@@ -14,8 +14,9 @@ It is a portfolio project: a 2nd-year CS piece that is small enough to explain i
 
 **Sign mode**
 
-- Live hand landmarks from MediaPipe, drawn on a mirrored preview.
-- A letter readout with a confidence meter. A letter is typed after it is held steady for about a second. Holding longer repeats it. A brief dropout does not reset the hold.
+- Live hand landmarks from MediaPipe, drawn on a mirrored preview. Distances use the frame's real aspect ratio, and left/right is taken from the hand shape rather than MediaPipe's selfie label.
+- Letters come from a small network trained on real webcam landmarks (96% held-out accuracy; see `training/README.md`). The debug panel shows the top three probabilities. A short majority vote stops single-frame flicker, then the letter is typed after it holds for about 0.8s.
+- **Teach your hand** records a couple of dozen samples of your own shape. Those stay in this browser and override the network when they are a close match. You can export, import, or clear them.
 - Space (open palm) and delete (thumbs down), plus on-screen Space, Delete, Clear, and Copy.
 - A few whole-word signs that are easy to separate from the alphabet: hello, thank you, yes, no, and I love you.
 - An alphabet chart that highlights the current letter.
@@ -30,7 +31,7 @@ It is a portfolio project: a 2nd-year CS piece that is small enough to explain i
 
 **Both**
 
-- Landmark overlay toggle, FPS counter, and a feature panel (extensions, thumb fold, nearest templates, pose scores).
+- Landmark overlay toggle, FPS counter, and a feature panel (extensions, top-three letters, pose scores).
 - Clear messages when the camera is missing, blocked, or busy, and when the model files cannot be downloaded.
 - A **Play sample** button that runs a canned hand through the real classifier, so the page is demoable without posing.
 

@@ -17,14 +17,14 @@ function holdFor(label: string, ms: number, options = SIGN_HOLD) {
 }
 
 describe('hold-to-commit', () => {
-  it('commits a letter once it has been steady for a second', () => {
-    const early = holdFor('L', 950);
+  it('commits a letter once it has been steady for the hold window', () => {
+    const early = holdFor('L', 750);
     expect(early.commit).toBeNull();
     expect(early.progress).toBeGreaterThan(0.9);
     expect(early.progress).toBeLessThan(1);
-    const done = holdFor('L', 1000);
+    const done = holdFor('L', 800);
     expect(done.commit).toBe('L');
-    expect(done.at).toBe(1000);
+    expect(done.at).toBe(800);
   });
 
   it('does not commit again on the next frames of the same hold', () => {
@@ -35,7 +35,7 @@ describe('hold-to-commit', () => {
       state = step.state;
       if (step.commit) commits.push(t);
     }
-    expect(commits).toEqual([1000]);
+    expect(commits).toEqual([800]);
   });
 
   it('can repeat a letter when the hold continues', () => {
@@ -46,7 +46,7 @@ describe('hold-to-commit', () => {
       state = step.state;
       if (step.commit) commits.push(t);
     }
-    expect(commits).toEqual([1000, 2300]);
+    expect(commits).toEqual([800, 1900]);
   });
 
   it('drops a flicker instead of typing it', () => {
@@ -69,11 +69,11 @@ describe('hold-to-commit', () => {
       return step;
     };
     stepAt('V', 0);
-    stepAt('V', 800);
-    const gap = stepAt(null, 900);
+    stepAt('V', 400);
+    const gap = stepAt(null, 500);
     expect(gap.display).toBe('V');
     expect(gap.commit).toBeNull();
-    const back = stepAt('V', 1000);
+    const back = stepAt('V', 800);
     expect(back.commit).toBe('V');
   });
 

@@ -15,7 +15,7 @@ flowchart LR
   hand --> norm[Normalise by palm size and mirror left hands]
   norm --> feat[Geometric features]
   feat --> rules[Rules: space, delete, words, J, Z]
-  feat --> knn[Weighted 1-NN over letter templates]
+  feat --> net[Small MLP trained on real landmarks]
   rules --> hold[Hold timer]
   knn --> hold
   hand --> poses[Pose rules]
@@ -85,12 +85,12 @@ There are two layers, on purpose.
 | Z | An index point whose tip zigzags in x |
 | space | All five fingers extended, thumb out, hand upright |
 
-If none of those fire, the letter is **1-nearest-neighbour** against 24 hand-authored templates in `src/lib/templates.ts` (A–Y without J and Z). Each template is the feature vector of a canonical shape. I authored the shapes in `synthetic.ts` (which fingers are curled, where the thumb sits, which way the hand points) and froze the vectors so a change in the feature code fails the tests instead of silently moving the templates.
+If none of those fire, the letter comes from a small MLP trained on real webcam landmarks (see below). J and Z are not outputs of that network. A still pinky-up hand is I. The flick is a separate cue from the motion window: the pinky tip, relative to the wrist, travels a curved path downward. Z is the same idea on the index tip, looking for two reversals in x. A confident letter that is not in the right family (I for J, D or G for Z, B or C for thank you) is not replaced by the word sign. That was a real bug: a loose "leaving the chin" cue was the only thing that ever fired, so the app typed "thank you" and nothing else.
 
 Two guards keep a sloppy hand from typing:
 
-- If the nearest template is farther than `0.2`, the result is "nothing".
-- If the nearest and the second-nearest are within `0.03`, the result is also "nothing". The fist letters sit closer together than the open shapes, and the midpoint between M and N should not become a confident letter.
+- If the network's top probability is under 0.22, the result is "nothing".
+- The debug panel always shows the top three, so a close second is visible instead of being hidden behind a single guess.
 
 Confidence mixes "how close is the winner" and "how far ahead of second place". The hold timer ignores anything under `0.58`, so a weak match can show up in the debug panel without being typed.
 
@@ -142,7 +142,7 @@ Vitest, node environment, no browser and no webcam. The tests build hands from t
 
 - Extension, spread, crossing, and up/down orientation do what the names say.
 - Moving, scaling, and mirroring a hand does not change the feature vector.
-- Each of the 24 letters classifies as itself, with confidence, and each template is nearer to itself than to the runner-up by a margin.
+- Held-out real landmarks classify as the recorded letter, including after a mirror and after an aspect-ratio squash is corrected.
 - A little deterministic jitter still reads A, B, L, V, Y, and O.
 - A scrambled point cloud is "nothing", not a random letter.
 - Space, delete, I love you, no, hello, thank you, yes, J, and Z fire on the cues they should, and a still I or D does not become J or Z.
@@ -155,8 +155,8 @@ That is the point of keeping detection pure. I can regress a threshold without p
 
 ## Trade-offs
 
-- **Rules plus templates, not a trained model.** I can say why a hand became L: index and thumb extended, the other three curled, fingers up, and that vector is nearest the L template. I cannot claim a low error rate on a public dataset, because I have not measured one. The failure mode is systematic (tilted fists, partial views), which is easier to talk about than a network that fails on a lighting change I cannot see.
-- **Authoring shapes instead of recording myself.** The synthetic hand is a model of a hand, not a recording. Real MediaPipe output is noisier and the thumb depth will not match the template exactly. The reject threshold is there for that gap. The next step, if I kept going, would be to record my own landmarks and either edit the templates or fit a tiny model.
+- **A small network on real landmarks, not a cartoon template.** The first version's templates were feature vectors of a hand I drew in code. They matched that drawing and failed on a real webcam: almost every letter was unknown or wrong, and a loose "thank you" rule was the only thing that committed. The replacement is a 73-input MLP (64 and 32 ReLU units, 24-way softmax) trained on [sid220/asl-now-fingerspelling](https://huggingface.co/datasets/sid220/asl-now-fingerspelling), MIT licensed, about 2,100 real MediaPipe captures. Held-out accuracy is **96.0%** at a 16:9 aspect (376 samples) and **96.8%** at 4:3. R is the weak one (about 73% on 15 held-out frames) because crossed fingers are subtle in a single view. J and Z are still motion, not classes.
+- **Personal k-NN on top.** The network has never seen Milan's hand. Teach mode records about 24 feature vectors per letter into localStorage. If the nearest saved samples agree and sit close in the same standardised space as the network, that label overrides the network. Export and import are a JSON file, so a calibration can move to another browser.
 - **Three models on the main thread.** It is simple and the FPS counter makes the cost visible. A worker would keep the UI smoother and would complicate the demo. I would only do that after the number was actually a problem.
 - **Famous stills, stored in the repo.** The meme cards are the usual photos (Drake, Picard, DiCaprio, and the rest), saved as small WebPs so the page does not hotlink them. They belong to their owners and are here for a non-commercial demo. The README lists each source. Swapping a file does not change detection.
 
@@ -169,6 +169,12 @@ With TensorFlow.js that could be a tiny MLP or even a logistic regression, train
 Other smaller steps: let the user save their own template for a letter that I keep getting wrong, run MediaPipe in a worker, and show the runner-up letter in the UI when the margin is thin so the failure is visible.
 
 ## Questions I would expect
+
+**Why did the hand-crafted templates fail on a real webcam?**
+They were nearest-neighbour against a hand I authored in code. That drawing is internally consistent, so the unit tests passed, and it has almost nothing to do with where MediaPipe puts a real thumb. On top of that, three coordinate bugs made every real frame a different shape from the template: x and y are normalised by width and height separately, so a 16:9 frame stretches distances; MediaPipe's Left/Right label assumes a mirrored selfie and we were feeding it the raw frame, so the mirror into a canonical hand often went the wrong way; and a loose "flat hand leaving the chin" rule fired "thank you" whenever nothing else matched. The fix is aspect correction (`x` and `z` multiplied by width/height), chirality from the landmark cross product instead of the label, a network trained on real landmarks, and word signs that only replace a letter from the same family.
+
+**What is the training pipeline?**
+`training/train.py` downloads the dataset (it is gitignored), builds the same 73 features the browser computes, augments with small rotations, jitter, and a range of aspects, and trains the MLP in NumPy. Weights land in `src/lib/letter-model.json`. Inference is three matrix multiplies. No TensorFlow in the page. The held-out numbers are in `training/metrics.json`, including the confusion matrix.
 
 **Why not just use MediaPipe's gesture recognizer?**
 It already knows a few shapes, including thumbs up and the I-love-you hand. It does not know the fingerspelling alphabet, and it will not explain a mistake. I use the landmarker and do the classification myself so I can test it and talk through a single letter.
@@ -185,20 +191,20 @@ The preview is mirrored so it feels like a mirror. Landmarks are drawn with the 
 **Why 1-NN and not a neural net?**
 Twenty-four prototypes in 19 dimensions do not need a network, and a network would hide the bugs in the features. 1-NN fails in a way I can plot: if M and N are close, the fix is the feature, not another layer. A learned model is the right next step once I have real landmark data. It is a bad first step when I am still deciding what a "curled finger" is.
 
-**How do you know the templates are not just memorising the test hands?**
-The tests and the templates start from the same shape descriptions, so a canonical hand is supposed to score about zero distance. That test is a regression lock: if I change the feature math and forget to update the frozen vectors, it fails. The tests that are not circular are the ones that check the geometry directly (a V is wider than a U, a crossed hand has a negative cross, a scaled and moved hand matches, noise still reads), and the gesture tests, which never look at the templates.
+**How do you know the network is not just memorising the test hands?**
+The 20% split is taken before augmentation, so a test hand is never a rotated copy of a training hand. The TypeScript tests replay a separate handful of those held-out landmarks and check the browser gets the same letter. The golden feature vector is computed in Python and checked in TypeScript, so the two implementations cannot drift quietly.
 
 **What happens on a hand the model has never seen?**
-Nearest neighbour will always name somebody. The distance cutoff and the margin check are the actual decision to abstain. I would rather the transcript stay still than insert the wrong letter. The debug panel still shows the nearest templates so I can see what it almost said.
+The network still names a letter, and the debug panel shows the top three probabilities so a 40% guess is obvious. Below 0.22 it abstains. The practical answer for a new user is Teach: record that letter for a couple of seconds, and a k-NN over those samples overrides the network when the match is close. That is much faster than retraining.
 
 **Walk through the letter L.**
-Index extended, middle, ring, and pinky curled, thumb extended out to the side, fingers pointing up. That is far from Y, which has the pinky up and the index curled, and far from an open palm, which has all five fingers up. The vector lands on the L template. After the label has been stable for a second, the hold timer commits it once.
+Index extended, middle, ring, and pinky curled, thumb out to the side. The network's top class is L, often with the next letters far behind, which is what the debug panel is for. A majority of the last few frames has to agree, then the hold timer commits it after about 0.8 seconds.
 
 **Why can J false-positive?**
 Because I detect "I, and the pinky moved in a hook-like way", not the letter J. If the hand is an I and the pinky travels because the whole hand moved unevenly, the cue can trip. The hold time makes a one-frame blip survivable. It does not make the cue correct. I would say that out loud rather than call it solved.
 
 **How is a meme pose different from a letter?**
-A letter is one hand, a feature vector, and a template. A pose is allowed to use the face and the body, and the decision is a set of geometric predicates with a margin over the other poses. Thinking is "index on the mouth, other fingers in". Shrug does not look at the hand shape at all. They share the hold timer and nothing else.
+A letter is one hand, a feature vector, and the network (or the user's saved samples). A pose is allowed to use the face and the body, and the decision is a set of geometric predicates with a margin over the other poses. Those predicates use the same width/height correction as the letters, or a 16:9 frame would stretch "near the mouth" differently from "near the chin". Thinking is "index on the mouth, other fingers in". Shrug does not look at the hand shape at all. They share the hold timer and nothing else.
 
 **How did you test without a camera?**
 Synthetic landmarks and a fake clock. The sample button on the page is the same idea pointed at the UI: it feeds the clip through `classifySign` and `evaluatePoses`. The webcam path is real MediaPipe, but the bugs I care about in the classifier do not require it.

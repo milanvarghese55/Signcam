@@ -41,28 +41,39 @@ export function faceWidth(face: Landmark[] | null): number | null {
   return width >= 0.02 ? width : null;
 }
 
-export function makeMotionSample(raw: Landmark[], t: number, face: Landmark[] | null): MotionSample {
-  const wrist = raw[LM.WRIST];
-  const palm = Math.max(dist2d(wrist, raw[LM.MIDDLE_MCP]), 1e-6);
+function isotropic(point: Landmark, aspect: number): Landmark {
+  return { x: point.x * aspect, y: point.y, z: (point.z ?? 0) * aspect };
+}
+
+export function makeMotionSample(
+  raw: Landmark[],
+  t: number,
+  face: Landmark[] | null,
+  aspect = 1,
+): MotionSample {
+  const safeAspect = Number.isFinite(aspect) && aspect > 0.2 ? aspect : 1;
+  const hand = raw.map((point) => isotropic(point, safeAspect));
+  const faceIso = face?.map((point) => isotropic(point, safeAspect)) ?? null;
+  const wrist = hand[LM.WRIST];
+  const palm = Math.max(dist2d(wrist, hand[LM.MIDDLE_MCP]), 1e-6);
   const rel = (index: number) => ({
-    x: (raw[index].x - wrist.x) / palm,
-    y: (raw[index].y - wrist.y) / palm,
+    x: (hand[index].x - wrist.x) / palm,
+    y: (hand[index].y - wrist.y) / palm,
   });
   let chinDist: number | null = null;
   let foreheadDist: number | null = null;
-  const width = faceWidth(face);
-  if (face && width) {
-    const middle = raw[LM.MIDDLE_TIP];
-    chinDist = dist2d(middle, face[FACE_CHIN]) / width;
-    foreheadDist = dist2d(raw[LM.MIDDLE_MCP], face[FACE_FOREHEAD]) / width;
-    if (face.length <= FACE_CHIN) {
+  const width = faceWidth(faceIso);
+  if (faceIso && width) {
+    const middle = hand[LM.MIDDLE_TIP];
+    chinDist = dist2d(middle, faceIso[FACE_CHIN]) / width;
+    foreheadDist = dist2d(hand[LM.MIDDLE_MCP], faceIso[FACE_FOREHEAD]) / width;
+    if (faceIso.length <= FACE_CHIN) {
       chinDist = null;
       foreheadDist = null;
     }
   }
-  // Lip landmark is a useful fallback when the chin index is present.
-  if (face && width && face.length > FACE_UPPER_LIP && chinDist == null) {
-    chinDist = dist2d(raw[LM.MIDDLE_TIP], face[FACE_UPPER_LIP]) / width;
+  if (faceIso && width && faceIso.length > FACE_UPPER_LIP && chinDist == null) {
+    chinDist = dist2d(hand[LM.MIDDLE_TIP], faceIso[FACE_UPPER_LIP]) / width;
   }
   return {
     t,
@@ -139,7 +150,9 @@ export function readMotion(samples: MotionSample[]): MotionCues {
   if (chin.length >= 4) {
     const min = Math.min(...chin);
     const last = chin[chin.length - 1];
-    leavingChin = min < 0.42 && last > min + 0.22;
+    // A still letter near the face is not "thank you". The hand has to start
+    // on the chin and travel a clear distance away.
+    leavingChin = min < 0.35 && last > min + 0.35;
   }
 
   return { wave, nod, pinkyFlick, indexZigzag, leavingChin };
