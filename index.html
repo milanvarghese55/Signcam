@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SignCam</title>
+    <meta
+      name="description"
+      content="SignCam reads ASL fingerspelling and a few meme poses from your webcam. Everything runs in the browser."
+    />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@400;500;600&family=Syne:wght@700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">Sc</span>
+        <div>
+          <h1>SignCam</h1>
+          <p>ASL fingerspelling and meme poses, locally in the browser.</p>
+        </div>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Mode">
+        <button id="tab-sign" class="tab active" role="tab" aria-selected="true" type="button">Sign</button>
+        <button id="tab-meme" class="tab" role="tab" aria-selected="false" type="button">Meme</button>
+      </div>
+      <p class="fps" id="fps">— fps</p>
+    </header>
+
+    <main>
+      <section class="stage-wrap">
+        <div class="viewport" id="viewport">
+          <video id="video" playsinline autoplay muted></video>
+          <canvas id="canvas" width="960" height="720"></canvas>
+          <p class="stage-note" id="stage-note">
+            Video never leaves this page. Start the camera, or play a sample hand.
+          </p>
+          <p class="sample-badge" id="sample-badge" hidden>Sample</p>
+        </div>
+        <div class="stage-bar">
+          <button id="start" class="primary" type="button">Start camera</button>
+          <button id="sample" type="button">Play sample</button>
+          <label class="check"><input id="landmarks" type="checkbox" checked /> Landmarks</label>
+          <button id="snap" type="button" hidden>Snap PNG</button>
+        </div>
+        <p class="hint" id="status-line" role="status"></p>
+      </section>
+
+      <section class="panel">
+        <div id="sign-panel">
+          <p class="eyebrow">Now seeing</p>
+          <div class="readout">
+            <p id="live-label" class="live-label">—</p>
+            <div class="meters">
+              <div class="meter">
+                <span>Confidence</span>
+                <div class="track"><div id="confidence-bar" class="fill confidence"></div></div>
+                <span id="confidence-num">0%</span>
+              </div>
+              <div class="meter">
+                <span>Hold</span>
+                <div class="track"><div id="hold-bar" class="fill hold"></div></div>
+                <span id="hold-num">0%</span>
+              </div>
+            </div>
+          </div>
+          <p class="fine">
+            Hold a shape for about a second and it is typed. J is an I plus a pinky flick. Z is an index
+            finger zigzag. Both are approximations. This is fingerspelling, not full sign language.
+          </p>
+          <label class="transcript-label" for="transcript">Text</label>
+          <p id="transcript" class="transcript" aria-live="polite">Letters you hold will land here.</p>
+          <div class="actions">
+            <button id="btn-space" type="button">Space</button>
+            <button id="btn-delete" type="button">Delete</button>
+            <button id="btn-clear" type="button">Clear</button>
+            <button id="btn-copy" type="button">Copy</button>
+          </div>
+          <h2>Also recognised</h2>
+          <ul id="word-list" class="words"></ul>
+          <h2>Alphabet</h2>
+          <div id="chart" class="chart"></div>
+        </div>
+
+        <div id="meme-panel" hidden>
+          <p class="eyebrow">Pose</p>
+          <div class="meme-hero" id="meme-hero">
+            <img id="meme-image" alt="" hidden />
+            <p id="meme-caption" class="meme-caption">Hold a pose for a moment.</p>
+          </div>
+          <p class="fine" id="meme-progress">Match a pose and hold it. There is a short cooldown after each one.</p>
+          <h2>Poses</h2>
+          <div id="meme-grid" class="meme-grid"></div>
+        </div>
+
+        <details class="debug" open>
+          <summary>Feature values</summary>
+          <dl id="debug-list" class="debug-list"></dl>
+        </details>
+      </section>
+    </main>
+
+    <footer>
+      <span>Milan · Maynooth University</span>
+      <span>Models run on-device. Nothing is uploaded.</span>
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
