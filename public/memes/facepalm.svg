@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" role="img" aria-label="Original cartoon with a hand over the face">
-  <rect width="640" height="640" rx="48" fill="#1a2030"/>
-  <rect x="245" y="360" width="150" height="150" rx="46" fill="#355c8a"/>
-  <circle cx="320" cy="270" r="100" fill="#f0c7a0"/>
-  <path d="M230 250c20 70 50 110 90 120 40-10 70-50 90-120" fill="#e7b48a" stroke="#2a2420" stroke-width="4"/>
-  <path d="M250 300h140" stroke="#2a2420" stroke-width="6" stroke-linecap="round"/>
-  <text x="320" y="580" text-anchor="middle" font-family="Georgia, serif" font-size="42" fill="#e8eef8">I can't.</text>
-</svg>

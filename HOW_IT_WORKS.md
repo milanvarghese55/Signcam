@@ -122,7 +122,7 @@ The awkward pairs are separated by construction:
 - The downward point and the sideways point both have an extended index. One wants the fingertip below the knuckle, the other wants it out to the side. The straight-arm check uses the elbow angle when pose landmarks exist.
 - Shrug is shoulders close to the ears, elbows bent, wrists outside the shoulders. Crossed arms is each wrist closer to the opposite shoulder. Shrug multiplies by `1 - crossed` so the two cannot win together.
 
-The pictures are original SVGs. The pose id maps to a filename in `src/lib/memes.ts`. Nothing in the detector knows what the image looks like.
+The picture is a WebP in `public/memes/`, named from the pose id in `src/lib/memes.ts`. Nothing in the detector knows what the image looks like. Sources are listed in the README.
 
 ## Smoothing
 
@@ -158,7 +158,7 @@ That is the point of keeping detection pure. I can regress a threshold without p
 - **Rules plus templates, not a trained model.** I can say why a hand became L: index and thumb extended, the other three curled, fingers up, and that vector is nearest the L template. I cannot claim a low error rate on a public dataset, because I have not measured one. The failure mode is systematic (tilted fists, partial views), which is easier to talk about than a network that fails on a lighting change I cannot see.
 - **Authoring shapes instead of recording myself.** The synthetic hand is a model of a hand, not a recording. Real MediaPipe output is noisier and the thumb depth will not match the template exactly. The reject threshold is there for that gap. The next step, if I kept going, would be to record my own landmarks and either edit the templates or fit a tiny model.
 - **Three models on the main thread.** It is simple and the FPS counter makes the cost visible. A worker would keep the UI smoother and would complicate the demo. I would only do that after the number was actually a problem.
-- **Original cartoons instead of the famous stills.** The app works offline from those files, and I am not hotlinking someone else's photos. The README says how to swap in images I have the right to use.
+- **Famous stills, stored in the repo.** The meme cards are the usual photos (Drake, Picard, DiCaprio, and the rest), saved as small WebPs so the page does not hotlink them. They belong to their owners and are here for a non-commercial demo. The README lists each source. Swapping a file does not change detection.
 
 ## What I would do next
 
