@@ -8,7 +8,7 @@ Letters: [sid220/asl-now-fingerspelling](https://huggingface.co/datasets/sid220/
 
 Gestures: [HaGRID](https://github.com/hukenovs/hagrid) (CC BY 4.0). `extract_gestures.py` reads one parquet shard per class from `Jayabalambika/hagrid-classification-512p-dataset` and keeps 160 hands for call, dislike, fist, four, like, ok, one, palm, peace, rock, stop, three, and two_up. `extract_hagrid_v2.py` reads `zhouxzh/portable-hagridv2-mediapipe-hand` (files under `/tmp/hagridv2`) and adds peace_inverted, stop_inverted, two_up_inverted, three2, three3, three_gun, thumb_index, mute, and little_finger, plus middle_finger (12 photos). Both scripts run the same Hand Landmarker the page uses. Photos are not saved. The landmark JSON under `training/data/gestures/` is gitignored.
 
-Grabbing is extracted but not trained. In this subset the fingers are extended, so it is an open hand, not a separate shape. Grip (9 photos) and no_gesture (3) are not used.
+`extract_hagrid_more.py` reads `testdummyvt/hagRIDv2_512px_10GB` (classification revision, files under `/tmp/hagrid10`) and keeps up to 160 photos for grabbing, grip, little_finger, middle_finger, and the two-hand classes. Two-hand JSON goes to `training/data/twohands/`, which is gitignored with the rest of `training/data/`. `train_two.py` trains that pair model. hand_heart2 is not a class: it is the same heart. The HaGRID class `point` is not added on top of `one`.
 
 Word signs such as please and sorry: `train_words.py` trains on `luciayen/pose-extra-WLASL` (Holistic poses, not committed). The page does not load that model. See the measured section below.
 
@@ -38,17 +38,21 @@ A gesture class below 55% held-out accuracy would be dropped and the network ret
 
 ## What the last run measured
 
-20% held out before augmentation. 995 samples. Accuracy when each sample is read at the aspect it was captured with:
+20% held out before augmentation. 1,116 samples. Accuracy when each sample is read at the aspect it was captured with:
 
-- **96.2%** overall (957/995)
-- **95.5%** letters only (359/376). Letters are the webcam set, scored at 16:9.
-- **96.6%** gestures only (598/619). Gestures are the HaGRID photos, scored at each photo's own aspect.
+- **93.8%** overall (1,047/1,116)
+- **92.6%** letters only (348/376). Letters are the webcam set, scored at 16:9.
+- **94.5%** one-hand gestures only (699/740). Gestures are the HaGRID photos, scored at each photo's own aspect.
 
-Weakest letter: **R, 12/15 (80%)**. Also under 90%: D 12/14, S 14/17, W 13/15.
+Weakest letter: **C, 8/11 (73%)**. Also under 90%: B 11/14, W 12/15, F 10/12, O 17/20, D 12/14, R 13/15, M 16/18.
 
-Weakest gestures: **pinky, 4/5 (80%)** and **point, 26/32 (81%)**. Every other gesture in the split was at or above 90%. Middle finger is 2/2 on 12 photos, quiet is 7/7 on 35 photos, and pinky is 23 photos. Those counts are the whole class, not a large test.
+Weakest gestures: **grab, 24/32 (75%)** and **grip, 25/32 (78%)**. Also under 90%: quiet 6/7, fist 28/32, pinky 28/32. Quiet is 35 photos. Pinky and middle finger were re-extracted at 160 photos from the 10GB sample.
 
-Forcing every sample through a 16:9 correction, including photos that were not 16:9, scores **82.0%** (816/995). Forcing 4:3 scores **86.3%** (859/995). Those numbers misuse the aspect of the gesture photos. The browser passes the live frame's width/height, which is the native-aspect case.
+Forcing every sample through a 16:9 correction, including photos that were not 16:9, scores **81.0%** (904/1,116). Forcing 4:3 scores **85.0%** (949/1,116). Those numbers misuse the aspect of the gesture photos. The browser passes the live frame's width/height, which is the native-aspect case.
+
+### Two-hand signs
+
+`train_two.py`, same 20% split. The six signs are **173/173**. Pray is 13/13 (66 photos had both hands). no_gesture pairs are an abstain class: **1/32** of those holdout photos is called a sign at probability 0.5, which is the bar in `src/lib/twohand-model.json`. Details are in `training/twohand-metrics.json`.
 
 ### Word poses that did not make the library
 

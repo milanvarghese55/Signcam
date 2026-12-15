@@ -1,10 +1,11 @@
-import { ALPHABET, GESTURES, WORD_SIGNS } from './lib/alphabet';
+import { ALPHABET, GESTURES, TWO_HANDS, WORD_SIGNS } from './lib/alphabet';
 import { classifySign, type SignHit } from './lib/classifier';
 import type { Landmark } from './lib/geometry';
 import { readHandedness, type Handedness } from './lib/hand';
 import { currentForeheadDist, makeMotionSample, readMotion, type MotionSample } from './lib/motion';
 import { EMPTY_HOLD, SIGN_HOLD, majorityLabel, stepHold, type HoldState } from './lib/smoothing';
 import { modelFeatureVector } from './lib/model-features';
+import { predictTwoHands } from './lib/twohand';
 import type { CalibrationSample } from './lib/calibration';
 import { reduceTranscript, type TranscriptAction } from './lib/transcript';
 import { describeCameraError, loadVision, openCamera, type VisionSuite } from './camera/vision';
@@ -260,6 +261,11 @@ export function startApp(): void {
         aspect,
         personal: calibration,
       });
+      if (!teaching && seen.hands.length >= 2 && hit && hit.kind !== 'delete') {
+        const ordered = [...seen.hands].sort((a, b) => a.landmarks[0].x - b.landmarks[0].x);
+        const pair = predictTwoHands(ordered[0].landmarks, ordered[1].landmarks, aspect);
+        if (pair) hit = { ...hit, kind: 'word', label: pair.label, confidence: pair.probability };
+      }
     }
     latestHit = hit;
     labelHistory.push(hit && hit.kind !== 'none' ? hit.label : null);
@@ -356,7 +362,7 @@ export function startApp(): void {
   function renderGestures(): void {
     const chart = $<HTMLDivElement>('gesture-chart');
     chart.classList.add('gestures');
-    for (const entry of GESTURES) {
+    for (const entry of [...GESTURES, ...TWO_HANDS]) {
       const cell = document.createElement('div');
       cell.className = 'cell';
       cell.dataset.sign = entry.label;

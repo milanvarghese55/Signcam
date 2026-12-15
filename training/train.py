@@ -25,16 +25,15 @@ HELDOUT_OUT = ROOT.parent / "tests" / "fixtures" / "letter-heldout.json"
 SAMPLE_OUT = ROOT.parent / "src" / "demo" / "sample-letter.json"
 
 LETTERS = list("ABCDEFGHIKLMNOPQRSTUVWXY")  # no J, no Z
-# Everyday gestures from HaGRID photos. Inverted duplicates (peace_inverted,
-# stop_inverted, …) are left out; they are the same hand turned over.
 # Display names for HaGRID classes with enough labelled photos to hold out.
-# Inverted duplicates stay in the candidate list; train() drops a gesture
-# under 55% held-out accuracy, which is what happens when two shapes match.
+# train() drops a gesture under 55% held-out accuracy.
 GESTURE_NAMES = {
     "call": "call me",
     "dislike": "thumbs down",
     "fist": "fist",
     "four": "four",
+    "grabbing": "grab",
+    "grip": "grip",
     "like": "thumbs up",
     "little_finger": "pinky",
     "middle_finger": "middle finger",

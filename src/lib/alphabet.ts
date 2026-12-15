@@ -62,6 +62,18 @@ export const GESTURES: readonly { label: string; hint: string }[] = [
   { label: 'gun', hint: 'Index and middle forward, thumb up' },
   { label: 'thumb index', hint: 'Thumb and index out' },
   { label: 'quiet', hint: 'Index up, other fingers in' },
+  { label: 'grab', hint: 'Fingers closing, as if taking something' },
+  { label: 'grip', hint: 'Fingers curled, as if holding a small object' },
+];
+
+/** Two-hand poses. They need both hands in frame; Teach mode does not record them. */
+export const TWO_HANDS: readonly { label: string; hint: string }[] = [
+  { label: 'heart', hint: 'Both hands form a heart' },
+  { label: 'pray', hint: 'Palms pressed together' },
+  { label: 'camera', hint: 'Both hands frame a picture' },
+  { label: 'double L', hint: 'Both hands make an L' },
+  { label: 'timeout', hint: 'Two flat hands make a T' },
+  { label: 'x', hint: 'Hands crossed in front of the chest' },
 ];
 
 export const WORD_SIGNS: readonly { label: string; hint: string }[] = [

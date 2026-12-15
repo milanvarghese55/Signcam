@@ -105,9 +105,9 @@ Rules are ordered so a wave does not also type a space, and a nod does not also 
 
 ## Gestures
 
-The same network that reads letters also reads 23 everyday gestures. Together with hello, thank you, yes, no, and I love you, that is 28 signs beyond the A–Z alphabet. It is not about 40. The gap is data, described below.
+Beyond A–Z the library is 36 signs: 25 one-hand gestures, 6 two-hand poses, and hello, thank you, yes, no, and I love you. About 40 was the aim. The gap is at the end of this section.
 
-The still gestures come from [HaGRID](https://github.com/hukenovs/hagrid) photos (CC BY 4.0). The first 13 use the Hugging Face mirror `Jayabalambika/hagrid-classification-512p-dataset`. The rest use `zhouxzh/portable-hagridv2-mediapipe-hand`, which is a smaller HaGRIDv2 export. `training/extract_gestures.py` and `training/extract_hagrid_v2.py` run the same Hand Landmarker the page uses and keep up to 160 hands per class. The raw photos are not committed.
+One-hand gestures share the letter network. Two-hand poses are a second, smaller network that runs only when both hands are in frame, and only if it is more sure than the abstain class. The photos are [HaGRID](https://github.com/hukenovs/hagrid) (CC BY 4.0). The first thirteen use `Jayabalambika/hagrid-classification-512p-dataset`. The portable set `zhouxzh/portable-hagridv2-mediapipe-hand` added the inverted shapes, gun, thumb index, and quiet. Grab, grip, and the two-hand poses come from `testdummyvt/hagRIDv2_512px_10GB` (the classification revision), which is a sample of every HaGRIDv2 class. `training/extract_gestures.py`, `extract_hagrid_v2.py`, and `extract_hagrid_more.py` run the same Hand Landmarker the page uses and keep up to 160 photos per class. The raw photos are not committed.
 
 | Network label | HaGRID class | Photos kept | Shape |
 | --- | --- | --- | --- |
@@ -129,25 +129,40 @@ The still gestures come from [HaGRID](https://github.com/hukenovs/hagrid) photos
 | peace inverted | peace_inverted | 125 | Same fingers, hand turned over |
 | ok | ok | 160 | Thumb and index meet |
 | rock | rock | 160 | Index and pinky up |
-| pinky | little_finger | 23 | Pinky up |
-| middle finger | middle_finger | 12 | Middle finger up |
+| pinky | little_finger | 160 | Pinky up |
+| middle finger | middle_finger | 160 | Middle finger up |
 | gun | three_gun | 91 | Index and middle forward, thumb up |
 | thumb index | thumb_index | 160 | Thumb and index out |
 | quiet | mute | 35 | Index up, other fingers in |
+| grab | grabbing | 160 | Fingers closing |
+| grip | grip | 160 | Fingers curled, as if holding |
 
-A gesture is typed as a word, with a space in front of it. A letter is typed as one character. Thumbs down still hits the delete rule before the network, and a very open hand still types a space, so those two shapes do double duty.
+Two-hand signs use both hands, ordered by wrist x, plus the gap between the wrists and the index tips. `training/train_two.py` writes `src/lib/twohand-model.json`.
 
-Held-out accuracy is in `training/metrics.json`. On the split taken before augmentation, the network is 96.2% correct when each sample is read at the aspect it was captured with (957/995). Letters alone are 95.5% (359/376). Gestures alone are 96.6% (598/619). Forcing every sample through a 16:9 correction, including gesture photos that were not 16:9, drops the combined number to 82.0% (816/995). Forcing 4:3 scores 86.3% (859/995). That is the wrong aspect, not the webcam path. The page passes the live frame's width/height.
+| Network label | HaGRID class | Photos kept | Shape |
+| --- | --- | --- | --- |
+| heart | hand_heart | 160 | Both hands form a heart |
+| pray | holy | 66 | Palms pressed together |
+| camera | take_picture | 160 | Both hands frame a picture |
+| double L | thumb_index2 | 160 | Both hands make an L |
+| timeout | timeout | 160 | Two flat hands make a T |
+| x | xsign | 160 | Hands crossed in front of the chest |
 
-The weak letter on this split is R at 12/15 (80%). Also under 90%: D 12/14, S 14/17, W 13/15. The weak gestures are pinky at 4/5 (80%) and point at 26/32 (81%). Middle finger is 2/2, which only means both of its held-out photos were right. A class stays in the model when that accuracy is at least 55%. None of the 23 fell under that line.
+A gesture is typed as a word, with a space in front of it. A letter is typed as one character. Thumbs down still hits the delete rule before the network, and a very open hand still types a space, so those two shapes do double duty. A confident two-hand sign replaces that space, so a T made of two flat hands is timeout rather than space.
+
+One-hand held-out accuracy is in `training/metrics.json`. On the split taken before augmentation, the network is 93.8% correct when each sample is read at the aspect it was captured with (1,047/1,116). Letters alone are 92.6% (348/376). One-hand gestures alone are 94.5% (699/740). Forcing every sample through a 16:9 correction, including gesture photos that were not 16:9, drops the combined number to 81.0% (904/1,116). Forcing 4:3 scores 85.0% (949/1,116). That is the wrong aspect, not the webcam path. The page passes the live frame's width/height.
+
+The weak letter on this split is C at 8/11 (73%). Also under 90%: B 11/14, W 12/15, F 10/12, O 17/20, D 12/14, R 13/15, M 16/18. The weak one-hand gestures are grab at 24/32 (75%) and grip at 25/32 (78%). Also under 90%: quiet 6/7, fist 28/32, pinky 28/32. A class stays in the model when that accuracy is at least 55%. None of the 25 fell under that line.
+
+Two-hand held-out accuracy is in `training/twohand-metrics.json`. The six signs are 173/173. Pray is 13/13 because only 66 prayer photos had both hands found. The network also trains on 160 real two-hand photos labelled no_gesture, so it can abstain. On the holdout, 1/32 of those is called a sign at the 0.5 probability bar the page uses. The other 31 stay silent.
 
 ### Why this is not 40 signs
 
-I looked for a public word set that would add please, sorry, help, eat, drink, water, and the other everyday glosses. `luciayen/pose-extra-WLASL` has MediaPipe Holistic poses for about 2,000 WLASL glosses. Common words in that dump have 4 to 15 clips. Hello has 4, so it stays a motion rule.
+`testdummyvt/hagRIDv2_512px_10GB` has every HaGRIDv2 class, about 2,500 training photos each. I landmarked the ones that were missing. hand_heart2 is a second heart a person would not aim for as its own sign, so it is not in the chart even though a model can tell the photos apart. The HaGRID class named point is the same idea as the point already trained from class one, so it is not a second sign. no_gesture is the abstain class, not a sign.
 
-`training/train_words.py` builds a feature the browser could recompute: both hands' shape, and where each wrist sits relative to the nose, in units of face width, over 12 resampled frames. z is left out, because in this dump it is not on the same scale as x and y. Trained on 44 glosses, the holdout (20% of clips, before augmentation) was 25/81 (31%). Please, thank you, yes, no, mother, and eat were 0 for their holdout clips. Keeping only the glosses at or above 50% and retraining still left signs at 0/2. That model is not in the page. The numbers are in `training/word-metrics.json`. The weights are not committed.
+`luciayen/pose-extra-WLASL` still has the word poses, 4 to 15 clips for a common gloss. The 44-word motion network scored 25/81 (31%). On the peak frame, please, water, and thank you are all a flat hand below the face, so a rule would not separate them either. That model is not in the page. The numbers are in `training/word-metrics.json`.
 
-HaGRID classes I also left out: grip (9 photos), grabbing (26 photos whose landmarks are an open hand, the same family as open palm), and no_gesture (3). hand_heart, holy, take_picture, timeout, and xsign are not in the portable export. The full HaGRIDv2 image set is tens of gigabytes, so I did not download it.
+Those two blocks are why the library stops at 36.
 
 ## Smoothing
 
@@ -179,10 +194,10 @@ That is the point of keeping detection pure. I can regress a threshold without p
 
 ## Trade-offs
 
-- **A small network on real landmarks, not a cartoon template.** The first version's templates were feature vectors of a hand I drew in code. They matched that drawing and failed on a real webcam: almost every letter was unknown or wrong, and a loose "thank you" rule was the only thing that committed. The replacement is a 73-input MLP (128 and 64 ReLU units, then a softmax over the letters and the 23 gestures) trained on [sid220/asl-now-fingerspelling](https://huggingface.co/datasets/sid220/asl-now-fingerspelling), MIT licensed, about 2,100 real MediaPipe captures, plus HaGRID hand photos. Held-out accuracy at each sample's own aspect is **96.2%** (957/995). R is the weak letter (12/15) because crossed fingers are subtle in a single view. J and Z are still motion, not classes.
+- **A small network on real landmarks, not a cartoon template.** The first version's templates were feature vectors of a hand I drew in code. They matched that drawing and failed on a real webcam: almost every letter was unknown or wrong, and a loose "thank you" rule was the only thing that committed. The replacement is a 73-input MLP (128 and 64 ReLU units, then a softmax over the letters and the 25 one-hand gestures) trained on [sid220/asl-now-fingerspelling](https://huggingface.co/datasets/sid220/asl-now-fingerspelling), MIT licensed, about 2,100 real MediaPipe captures, plus HaGRID hand photos. Held-out accuracy at each sample's own aspect is **93.8%** (1,047/1,116). C is the weak letter (8/11) because the curve is subtle in a single view. J and Z are still motion, not classes. A second network reads the six two-hand poses.
 - **Personal k-NN on top.** The network has never seen Milan's hand. Teach mode records about 24 feature vectors per letter into localStorage. If the nearest saved samples agree and sit close in the same standardised space as the network, that label overrides the network. Export and import are a JSON file, so a calibration can move to another browser.
 - **Three models on the main thread.** It is simple and the FPS counter makes the cost visible. A worker would keep the UI smoother and would complicate the demo. I would only do that after the number was actually a problem.
-- **Gestures share the letter network.** Twenty-three HaGRID classes sit in the same MLP as the alphabet. Shapes that are almost a letter (peace and V, point and D, two and U, four and B, ok and F, pinky and I) are where the accuracy dips. I kept a class when its held-out accuracy stayed above 55%. None of the twenty-three fell under that line on this split. The weak letter is R (12/15). The weak gestures are pinky (4/5) and point (26/32).
+- **Gestures share the letter network.** Twenty-five HaGRID classes sit in the same MLP as the alphabet. Shapes that are almost a letter (peace and V, point and D, two and U, four and B, ok and F, pinky and I) are where the accuracy dips. I kept a class when its held-out accuracy stayed above 55%. None of the twenty-five fell under that line on this split. The weak letter is C (8/11). The weak gestures are grab (24/32) and grip (25/32). Two-hand poses are a separate 152-input network, because a heart is not a property of either hand alone.
 
 ## What I would do next
 
@@ -198,10 +213,10 @@ Other smaller steps: let the user save their own template for a letter that I ke
 They were nearest-neighbour against a hand I authored in code. That drawing is internally consistent, so the unit tests passed, and it has almost nothing to do with where MediaPipe puts a real thumb. On top of that, three coordinate bugs made every real frame a different shape from the template: x and y are normalised by width and height separately, so a 16:9 frame stretches distances; MediaPipe's Left/Right label assumes a mirrored selfie and we were feeding it the raw frame, so the mirror into a canonical hand often went the wrong way; and a loose "flat hand leaving the chin" rule fired "thank you" whenever nothing else matched. The fix is aspect correction (`x` and `z` multiplied by width/height), chirality from the landmark cross product instead of the label, a network trained on real landmarks, and word signs that only replace a letter from the same family.
 
 **What is the training pipeline?**
-`training/train.py` downloads the fingerspelling set (it is gitignored), reads the HaGRID landmark JSON, builds the same 73 features the browser computes, augments with small rotations, jitter, and a range of aspects, and trains the MLP in NumPy. Weights land in `src/lib/letter-model.json`. Inference is three matrix multiplies. No TensorFlow in the page. The held-out numbers are in `training/metrics.json`, including the confusion matrix. `training/train_words.py` is the WLASL pose experiment. Its holdout was 31%, so the page does not load that model.
+`training/train.py` downloads the fingerspelling set (it is gitignored), reads the HaGRID landmark JSON, builds the same 73 features the browser computes, augments with small rotations, jitter, and a range of aspects, and trains the MLP in NumPy. Weights land in `src/lib/letter-model.json`. Inference is three matrix multiplies. No TensorFlow in the page. The held-out numbers are in `training/metrics.json`, including the confusion matrix. `training/train_two.py` does the same for both hands and writes `src/lib/twohand-model.json`. `training/train_words.py` is the WLASL pose experiment. Its holdout was 31%, so the page does not load that model.
 
-**Why is the library 28 signs and not about 40?**
-Twenty-three still gestures come from HaGRID photos I could actually landmark, and five motion signs are the rules above. The public word poses I could download have about 7 to 15 clips per gloss. On a 44-word holdout that model got 25/81. Please, sorry, help, eat, drink, and water are the signs people ask for, and they did not separate. I would rather ship 28 signs with a measured 96.2% than 40 signs with a model that misses please entirely. Grip, grabbing, and the HaGRIDv2 classes that are missing from the portable export are listed in the gesture section.
+**Why is the library 36 signs and not about 40?**
+Thirty-one still poses come from HaGRID photos I could landmark, and five motion signs are the rules above. The second heart class is the same gesture. The extra HaGRID point class is the point I already have. Please, sorry, help, eat, drink, and water are in a pose dump with about 7 to 15 clips each, and please does not separate from a flat hand at the chest. I would rather stop at 36 measured signs than add a word the holdout misses.
 
 **Why not just use MediaPipe's gesture recognizer?**
 It already knows a few shapes, including thumbs up and the I-love-you hand. It does not know the fingerspelling alphabet, and it will not explain a mistake. I use the landmarker and do the classification myself so I can test it and talk through a single letter.
