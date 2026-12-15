@@ -170,6 +170,33 @@ describe('meme poses', () => {
     expect(result.best?.id).toBe('shrug');
   });
 
+  it('still sees that shrug when pose depth is large and the frame is 16:9', () => {
+    // Real pose landmarks carry a per-joint z that is not in x/y units.
+    // A 3D elbow angle then reads as nearly straight and the meme never fires.
+    const depth: Record<number, number> = {
+      7: -0.6, 8: -0.55, 11: -0.5, 12: -0.3, 13: -0.95, 14: -0.7, 15: -1.55, 16: -1.3,
+    };
+    const pose = body({
+      7: { x: 0.64, y: 0.28, z: depth[7] },
+      8: { x: 0.36, y: 0.28, z: depth[8] },
+      11: { x: 0.66, y: 0.36, z: depth[11] },
+      12: { x: 0.34, y: 0.36, z: depth[12] },
+      13: { x: 0.8, y: 0.5, z: depth[13] },
+      14: { x: 0.2, y: 0.5, z: depth[14] },
+      15: { x: 0.92, y: 0.36, z: depth[15] },
+      16: { x: 0.08, y: 0.36, z: depth[16] },
+    });
+    const aspect = 16 / 9;
+    const camera = pose.map((point) => ({
+      x: point.x / aspect,
+      y: point.y,
+      z: (point.z ?? 0) / aspect,
+    }));
+    const result = evaluatePoses(observe({ pose: camera, aspect }));
+    expect(result.best?.id).toBe('shrug');
+    expect(result.best?.confidence).toBeGreaterThan(0.8);
+  });
+
   it('sees wrists swapped across the chest as crossed arms', () => {
     const pose = body({
       7: { x: 0.66, y: 0.24, z: 0 },

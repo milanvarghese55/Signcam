@@ -180,7 +180,7 @@ function armStraightness(pose: Landmark[] | null, side: 'left' | 'right'): numbe
   const elbow = pose[side === 'left' ? BODY.leftElbow : BODY.rightElbow];
   const wrist = pose[side === 'left' ? BODY.leftWrist : BODY.rightWrist];
   if (dist2d(shoulder, elbow) < 0.02 || dist2d(elbow, wrist) < 0.02) return null;
-  const angle = angleBetween(sub(shoulder, elbow), sub(wrist, elbow));
+  const angle = angle2d(sub(shoulder, elbow), sub(wrist, elbow));
   return rising(angle, 2.2, 2.9);
 }
 
@@ -210,11 +210,21 @@ function scorePointing(input: PoseObservation, scale: number | null): number {
   return best;
 }
 
+/**
+ * Angle in the image plane. Pose-landmark z is not on the same scale as x and
+ * y (a wrist can sit at z = -1.5 while the shoulders span 0.3 in x), so a 3D
+ * elbow angle does not match the bend a person can see. Shrug, crossed arms,
+ * and a straight pointing arm all failed on a real camera for that reason.
+ */
+function angle2d(a: Landmark, b: Landmark): number {
+  return angleBetween({ x: a.x, y: a.y, z: 0 }, { x: b.x, y: b.y, z: 0 });
+}
+
 function elbowBend(pose: Landmark[], side: 'left' | 'right'): number {
   const shoulder = pose[side === 'left' ? BODY.leftShoulder : BODY.rightShoulder];
   const elbow = pose[side === 'left' ? BODY.leftElbow : BODY.rightElbow];
   const wrist = pose[side === 'left' ? BODY.leftWrist : BODY.rightWrist];
-  return angleBetween(sub(shoulder, elbow), sub(wrist, elbow));
+  return angle2d(sub(shoulder, elbow), sub(wrist, elbow));
 }
 
 function scoreShrug(input: PoseObservation): number {

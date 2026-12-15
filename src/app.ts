@@ -233,21 +233,35 @@ export function startApp(): void {
   function detect(now: number): PoseObservation {
     if (!models || video.readyState < 2) return { hands: [], face: null, pose: null };
     const time = stamp(now);
+    let hands: PoseObservation['hands'] = [];
+    let face: Landmark[] | null = null;
+    let pose: Landmark[] | null = null;
+    let missed = false;
     try {
       const handsResult = models.hands.detectForVideo(video, time);
-      const faceResult = models.face.detectForVideo(video, time);
-      const poseResult = mode === 'meme' ? models.pose.detectForVideo(video, time) : null;
-      const hands = handsResult.landmarks.map((landmarks, index) => ({
+      hands = handsResult.landmarks.map((landmarks, index) => ({
         landmarks: toPoints(landmarks),
         handedness: readHandedness(handsResult.handedness[index]?.[0]?.categoryName),
       }));
-      const face = faceResult.faceLandmarks[0] ? toPoints(faceResult.faceLandmarks[0]) : null;
-      const pose = poseResult?.landmarks[0] ? toPoints(poseResult.landmarks[0]) : null;
-      return { hands, face, pose };
     } catch {
-      statusLine.textContent = 'The vision models missed a frame.';
-      return { hands: [], face: null, pose: null };
+      missed = true;
     }
+    try {
+      const faceResult = models.face.detectForVideo(video, time);
+      face = faceResult.faceLandmarks[0] ? toPoints(faceResult.faceLandmarks[0]) : null;
+    } catch {
+      missed = true;
+    }
+    if (mode === 'meme') {
+      try {
+        const poseResult = models.pose.detectForVideo(video, time);
+        pose = poseResult.landmarks[0] ? toPoints(poseResult.landmarks[0]) : null;
+      } catch {
+        missed = true;
+      }
+    }
+    statusLine.textContent = missed ? 'The vision models missed a frame.' : '';
+    return { hands, face, pose };
   }
 
   function paint(seen: PoseObservation, fromCamera: boolean): void {
@@ -417,6 +431,7 @@ export function startApp(): void {
       ['hook', features ? features.indexHook.toFixed(2) : '—'],
       ['cross', features ? features.indexMiddleCross.toFixed(2) : '—'],
       ['cluster', features ? features.tipCluster.toFixed(2) : '—'],
+      ['pose', seen.pose ? String(seen.pose.length) : 'none'],
       ['poses', evaluatePoses(seen).scores.slice(0, 3).map((score) => `${score.id} ${score.score.toFixed(2)}`).join('  ') || '—'],
     ];
     debugList.replaceChildren();
