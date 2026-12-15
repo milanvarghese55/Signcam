@@ -1,19 +1,21 @@
-import { ALPHABET, WORD_SIGNS } from './lib/alphabet';
+import { ALPHABET, GESTURES, TWO_HANDS, WORD_SIGNS } from './lib/alphabet';
 import { classifySign, type SignHit } from './lib/classifier';
 import type { Landmark } from './lib/geometry';
-import { readHandedness } from './lib/hand';
-import { memeById, memeSrc, MEMES } from './lib/memes';
+import { readHandedness, type Handedness } from './lib/hand';
 import { currentForeheadDist, makeMotionSample, readMotion, type MotionSample } from './lib/motion';
-import { evaluatePoses, type MemeId, type PoseObservation } from './lib/poses';
-import { EMPTY_HOLD, MEME_HOLD, SIGN_HOLD, majorityLabel, stepHold, type HoldState } from './lib/smoothing';
+import { EMPTY_HOLD, SIGN_HOLD, majorityLabel, stepHold, type HoldState } from './lib/smoothing';
 import { modelFeatureVector } from './lib/model-features';
+import { predictTwoHands } from './lib/twohand';
 import type { CalibrationSample } from './lib/calibration';
 import { reduceTranscript, type TranscriptAction } from './lib/transcript';
 import { describeCameraError, loadVision, openCamera, type VisionSuite } from './camera/vision';
 import { sampleObservation, type SampleClip } from './demo/sample';
-import { drawHands, drawPose, drawVideoMirrored, paintBackdrop } from './ui/draw';
+import { drawHands, drawVideoMirrored, paintBackdrop } from './ui/draw';
 
-type Mode = 'sign' | 'meme';
+interface Frame {
+  hands: { landmarks: Landmark[]; handedness: Handedness }[];
+  face: Landmark[] | null;
+}
 
 const $ = <T extends HTMLElement>(id: string) => {
   const node = document.getElementById(id);
@@ -29,20 +31,17 @@ export function startApp(): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas is unavailable');
 
-  let mode: Mode = 'sign';
   let showLandmarks = true;
   let models: VisionSuite | null = null;
   let modelsReady: Promise<VisionSuite> | null = null;
   let lastStamp = -1;
   let signHold: HoldState = { ...EMPTY_HOLD };
-  let memeHold: HoldState = { ...EMPTY_HOLD };
   let transcript = '';
   let motion: MotionSample[] = [];
   let fps = 0;
   let lastFrame = 0;
   let sampleStarted = 0;
   let sampling = false;
-  let activeMeme: MemeId | null = null;
   let latestHit: SignHit | null = null;
   let labelHistory: (string | null)[] = [];
   let calibration: CalibrationSample[] = loadCalibration();
@@ -59,20 +58,14 @@ export function startApp(): void {
   const sampleBadge = $<HTMLParagraphElement>('sample-badge');
   const fpsEl = $<HTMLParagraphElement>('fps');
   const debugList = $<HTMLDListElement>('debug-list');
-  const memeImage = $<HTMLImageElement>('meme-image');
-  const memeCaption = $<HTMLParagraphElement>('meme-caption');
-  const memeProgress = $<HTMLParagraphElement>('meme-progress');
-  const snapButton = $<HTMLButtonElement>('snap');
 
   renderChart();
+  renderGestures();
   renderWords();
-  renderMemeGrid();
   renderTranscript();
   renderTeachLetters();
   renderTeach();
 
-  $<HTMLButtonElement>('tab-sign').addEventListener('click', () => setMode('sign'));
-  $<HTMLButtonElement>('tab-meme').addEventListener('click', () => setMode('meme'));
   $<HTMLButtonElement>('start').addEventListener('click', () => void startCamera());
   $<HTMLButtonElement>('sample').addEventListener('click', () => {
     sampling = true;
@@ -88,7 +81,6 @@ export function startApp(): void {
   $<HTMLButtonElement>('btn-delete').addEventListener('click', () => commitAction({ type: 'delete' }));
   $<HTMLButtonElement>('btn-clear').addEventListener('click', () => commitAction({ type: 'clear' }));
   $<HTMLButtonElement>('btn-copy').addEventListener('click', () => void copyTranscript());
-  snapButton.addEventListener('click', () => snap());
   $<HTMLButtonElement>('teach-toggle').addEventListener('click', () => {
     const panel = $<HTMLDivElement>('teach-panel');
     panel.hidden = !panel.hidden;
@@ -130,22 +122,6 @@ export function startApp(): void {
   video.addEventListener('loadedmetadata', fitCanvas);
 
   requestAnimationFrame(tick);
-
-  function setMode(next: Mode): void {
-    mode = next;
-    signHold = { ...EMPTY_HOLD };
-    memeHold = { ...EMPTY_HOLD };
-    motion = [];
-    latestHit = null;
-    labelHistory = [];
-    $<HTMLButtonElement>('tab-sign').classList.toggle('active', next === 'sign');
-    $<HTMLButtonElement>('tab-meme').classList.toggle('active', next === 'meme');
-    $<HTMLButtonElement>('tab-sign').setAttribute('aria-selected', String(next === 'sign'));
-    $<HTMLButtonElement>('tab-meme').setAttribute('aria-selected', String(next === 'meme'));
-    $<HTMLDivElement>('sign-panel').hidden = next !== 'sign';
-    $<HTMLDivElement>('meme-panel').hidden = next !== 'meme';
-    snapButton.hidden = next !== 'meme';
-  }
 
   async function startCamera(): Promise<void> {
     statusLine.textContent = '';
@@ -215,27 +191,24 @@ export function startApp(): void {
     lastFrame = now;
     fpsEl.textContent = `${Math.round(fps)} fps`;
 
-    const clip: SampleClip | null = sampling ? sampleObservation(mode, now - sampleStarted) : null;
+    const clip: SampleClip | null = sampling ? sampleObservation(now - sampleStarted) : null;
     if (sampling && !clip) {
       sampling = false;
       sampleBadge.hidden = true;
     }
-    const seen = clip?.observation ?? detect(now);
+    const seen = clip?.frame ?? detect(now);
     const aspect = clip?.aspect ?? (video.videoWidth > 0 && video.videoHeight > 0 ? video.videoWidth / video.videoHeight : 1);
-    seen.aspect = aspect;
     const fromCamera = !clip && video.readyState >= 2;
     paint(seen, fromCamera);
-    if (mode === 'sign') updateSign(seen, now, aspect);
-    else updateMeme(seen, now);
+    updateSign(seen, now, aspect);
     renderDebug(seen);
   }
 
-  function detect(now: number): PoseObservation {
-    if (!models || video.readyState < 2) return { hands: [], face: null, pose: null };
+  function detect(now: number): Frame {
+    if (!models || video.readyState < 2) return { hands: [], face: null };
     const time = stamp(now);
-    let hands: PoseObservation['hands'] = [];
+    let hands: Frame['hands'] = [];
     let face: Landmark[] | null = null;
-    let pose: Landmark[] | null = null;
     let missed = false;
     try {
       const handsResult = models.hands.detectForVideo(video, time);
@@ -252,29 +225,19 @@ export function startApp(): void {
     } catch {
       missed = true;
     }
-    if (mode === 'meme') {
-      try {
-        const poseResult = models.pose.detectForVideo(video, time);
-        pose = poseResult.landmarks[0] ? toPoints(poseResult.landmarks[0]) : null;
-      } catch {
-        missed = true;
-      }
-    }
     statusLine.textContent = missed ? 'The vision models missed a frame.' : '';
-    return { hands, face, pose };
+    return { hands, face };
   }
 
-  function paint(seen: PoseObservation, fromCamera: boolean): void {
+  function paint(seen: Frame, fromCamera: boolean): void {
     ctx!.clearRect(0, 0, canvas.width, canvas.height);
     if (fromCamera) drawVideoMirrored(ctx!, video, canvas.width, canvas.height);
     else paintBackdrop(ctx!, canvas.width, canvas.height);
     if (!showLandmarks) return;
-    const mirror = fromCamera;
-    if (seen.pose) drawPose(ctx!, seen.pose, canvas.width, canvas.height, mirror);
-    if (seen.hands.length) drawHands(ctx!, seen.hands, canvas.width, canvas.height, mirror);
+    if (seen.hands.length) drawHands(ctx!, seen.hands, canvas.width, canvas.height, fromCamera);
   }
 
-  function updateSign(seen: PoseObservation, now: number, aspect: number): void {
+  function updateSign(seen: Frame, now: number, aspect: number): void {
     const hand = seen.hands[0];
     motion = motion.filter((sample) => now - sample.t <= 900);
     let hit: SignHit | null = null;
@@ -298,6 +261,11 @@ export function startApp(): void {
         aspect,
         personal: calibration,
       });
+      if (!teaching && seen.hands.length >= 2 && hit && hit.kind !== 'delete') {
+        const ordered = [...seen.hands].sort((a, b) => a.landmarks[0].x - b.landmarks[0].x);
+        const pair = predictTwoHands(ordered[0].landmarks, ordered[1].landmarks, aspect);
+        if (pair) hit = { ...hit, kind: 'word', label: pair.label, confidence: pair.probability };
+      }
     }
     latestHit = hit;
     labelHistory.push(hit && hit.kind !== 'none' ? hit.label : null);
@@ -319,40 +287,7 @@ export function startApp(): void {
     liveLabel.classList.toggle('word', Boolean(shown && pretty(shown).length > 1));
     setMeter(confidenceBar, confidenceNum, hit?.confidence ?? 0);
     setMeter(holdBar, holdNum, step.progress);
-    highlightLetter(shown);
-  }
-
-  function updateMeme(seen: PoseObservation, now: number): void {
-    const evaluation = evaluatePoses(seen);
-    const step = stepHold(
-      memeHold,
-      {
-        label: evaluation.best?.id ?? null,
-        confidence: evaluation.best?.confidence ?? 0,
-      },
-      now,
-      MEME_HOLD,
-    );
-    memeHold = step.state;
-    if (step.commit) showMeme(step.commit as MemeId);
-    const name = step.display ? memeById(step.display as MemeId).title : 'no pose';
-    const cooling = step.cooling ? ' · cooling down' : '';
-    memeProgress.textContent = `${name}${cooling} · hold ${Math.round(step.progress * 100)}%`;
-    document.querySelectorAll<HTMLElement>('.meme-card').forEach((card) => {
-      card.classList.toggle('hot', card.dataset.id === (step.display ?? activeMeme));
-    });
-  }
-
-  function showMeme(id: MemeId): void {
-    activeMeme = id;
-    const meme = memeById(id);
-    memeImage.hidden = false;
-    memeImage.src = memeSrc(meme.file);
-    memeImage.alt = meme.title;
-    memeCaption.textContent = meme.caption;
-    memeImage.style.animation = 'none';
-    void memeImage.offsetWidth;
-    memeImage.style.animation = '';
+    highlightSign(shown);
   }
 
   function commitAction(action: TranscriptAction): void {
@@ -384,42 +319,9 @@ export function startApp(): void {
     }, 1200);
   }
 
-  function snap(): void {
-    const meme = activeMeme ? memeById(activeMeme) : null;
-    const width = canvas.width;
-    const height = canvas.height;
-    const out = document.createElement('canvas');
-    out.width = width * 2;
-    out.height = height;
-    const octx = out.getContext('2d');
-    if (!octx) return;
-    octx.drawImage(canvas, 0, 0);
-    octx.fillStyle = '#12161e';
-    octx.fillRect(width, 0, width, height);
-    const finish = () => {
-      const link = document.createElement('a');
-      link.href = out.toDataURL('image/png');
-      link.download = `signcam-${meme?.id ?? 'frame'}.png`;
-      link.click();
-    };
-    if (!meme || memeImage.hidden || !memeImage.complete) {
-      octx.fillStyle = '#e8eef8';
-      octx.font = '600 42px Outfit, sans-serif';
-      octx.fillText('Strike a pose', width + 48, height / 2);
-      finish();
-      return;
-    }
-    const scale = Math.min(width / memeImage.naturalWidth, height / memeImage.naturalHeight);
-    const dw = memeImage.naturalWidth * scale;
-    const dh = memeImage.naturalHeight * scale;
-    octx.drawImage(memeImage, width + (width - dw) / 2, (height - dh) / 2, dw, dh);
-    finish();
-  }
-
-  function renderDebug(seen: PoseObservation): void {
+  function renderDebug(seen: Frame): void {
     const features = latestHit?.features;
     const rows: [string, string][] = [
-      ['mode', mode],
       ['hand', seen.hands[0]?.handedness ?? '—'],
       ['hands', String(seen.hands.length)],
       ['label', latestHit?.label || '—'],
@@ -431,8 +333,6 @@ export function startApp(): void {
       ['hook', features ? features.indexHook.toFixed(2) : '—'],
       ['cross', features ? features.indexMiddleCross.toFixed(2) : '—'],
       ['cluster', features ? features.tipCluster.toFixed(2) : '—'],
-      ['pose', seen.pose ? String(seen.pose.length) : 'none'],
-      ['poses', evaluatePoses(seen).scores.slice(0, 3).map((score) => `${score.id} ${score.score.toFixed(2)}`).join('  ') || '—'],
     ];
     debugList.replaceChildren();
     for (const [label, value] of rows) {
@@ -449,10 +349,26 @@ export function startApp(): void {
     for (const entry of ALPHABET) {
       const cell = document.createElement('div');
       cell.className = 'cell';
-      cell.dataset.letter = entry.letter;
+      cell.dataset.sign = entry.letter;
       const strong = document.createElement('strong');
       const hint = document.createElement('span');
       strong.textContent = entry.letter;
+      hint.textContent = entry.hint;
+      cell.append(strong, hint);
+      chart.append(cell);
+    }
+  }
+
+  function renderGestures(): void {
+    const chart = $<HTMLDivElement>('gesture-chart');
+    chart.classList.add('gestures');
+    for (const entry of [...GESTURES, ...TWO_HANDS]) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.sign = entry.label;
+      const strong = document.createElement('strong');
+      const hint = document.createElement('span');
+      strong.textContent = entry.label;
       hint.textContent = entry.hint;
       cell.append(strong, hint);
       chart.append(cell);
@@ -500,13 +416,16 @@ export function startApp(): void {
 
   function renderTeachLetters(): void {
     const box = $<HTMLDivElement>('teach-letters');
-    for (const entry of ALPHABET) {
-      if (entry.letter === 'J' || entry.letter === 'Z') continue;
+    const teachable = [
+      ...ALPHABET.filter((entry) => entry.letter !== 'J' && entry.letter !== 'Z').map((entry) => entry.letter),
+      ...GESTURES.map((entry) => entry.label),
+    ];
+    for (const label of teachable) {
       const cell = document.createElement('button');
       cell.type = 'button';
       cell.className = 'cell';
-      cell.dataset.letter = entry.letter;
-      cell.textContent = entry.letter;
+      cell.dataset.letter = label;
+      cell.textContent = label;
       cell.addEventListener('click', () => {
         teaching = null;
         box.querySelectorAll('.cell').forEach((other) => other.classList.toggle('active', other === cell));
@@ -516,25 +435,6 @@ export function startApp(): void {
     }
   }
 
-  function renderMemeGrid(): void {
-    const grid = $<HTMLDivElement>('meme-grid');
-    for (const meme of MEMES) {
-      const card = document.createElement('article');
-      card.className = 'meme-card';
-      card.dataset.id = meme.id;
-      const image = document.createElement('img');
-      image.src = memeSrc(meme.file);
-      image.alt = '';
-      const text = document.createElement('div');
-      const title = document.createElement('strong');
-      const how = document.createElement('span');
-      title.textContent = meme.title;
-      how.textContent = meme.how;
-      text.append(title, how);
-      card.append(image, text);
-      grid.append(card);
-    }
-  }
 }
 
 function toPoints(points: { x: number; y: number; z?: number }[]): Landmark[] {
@@ -560,8 +460,8 @@ function setMeter(bar: HTMLElement, num: HTMLElement, value: number): void {
   num.textContent = `${Math.round(clamped * 100)}%`;
 }
 
-function highlightLetter(label: string | null): void {
-  document.querySelectorAll<HTMLElement>('#chart .cell').forEach((cell) => {
-    cell.classList.toggle('active', Boolean(label) && cell.dataset.letter === label);
+function highlightSign(label: string | null): void {
+  document.querySelectorAll<HTMLElement>('#chart .cell, #gesture-chart .cell').forEach((cell) => {
+    cell.classList.toggle('active', Boolean(label) && cell.dataset.sign === label);
   });
 }

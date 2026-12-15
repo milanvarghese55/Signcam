@@ -1,0 +1,53 @@
+{
+  "dataset": "testdummyvt/hagRIDv2_512px_10GB classification revision",
+  "license": "HaGRID license, attribution required",
+  "holdout": "20% of photos per class, before any retraining drop",
+  "accuracy_including_none": 0.9951219512195122,
+  "sign_accuracy": 1.0,
+  "sign_correct": 173,
+  "sign_total": 173,
+  "test_photos": 205,
+  "dropped": [],
+  "threshold": 0.5,
+  "no_gesture_called_a_sign": {
+    "count": 1,
+    "total": 32
+  },
+  "per_class": {
+    "heart": {
+      "correct": 32,
+      "total": 32,
+      "accuracy": 1.0
+    },
+    "pray": {
+      "correct": 13,
+      "total": 13,
+      "accuracy": 1.0
+    },
+    "camera": {
+      "correct": 32,
+      "total": 32,
+      "accuracy": 1.0
+    },
+    "double L": {
+      "correct": 32,
+      "total": 32,
+      "accuracy": 1.0
+    },
+    "timeout": {
+      "correct": 32,
+      "total": 32,
+      "accuracy": 1.0
+    },
+    "x": {
+      "correct": 32,
+      "total": 32,
+      "accuracy": 1.0
+    },
+    "none": {
+      "correct": 31,
+      "total": 32,
+      "accuracy": 0.96875
+    }
+  }
+}

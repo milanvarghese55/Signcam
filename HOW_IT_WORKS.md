@@ -11,22 +11,16 @@ flowchart LR
   cam[Webcam frame] --> mp[MediaPipe Tasks Vision]
   mp --> hand[21 hand points]
   mp --> face[Face mesh]
-  mp --> pose[33 pose points]
   hand --> norm[Normalise by palm size and mirror left hands]
   norm --> feat[Geometric features]
-  feat --> rules[Rules: space, delete, words, J, Z]
+  feat --> rules[Rules: space, delete, hello, thank you, yes, J, Z]
   feat --> net[Small MLP trained on real landmarks]
   rules --> hold[Hold timer]
-  knn --> hold
-  hand --> poses[Pose rules]
-  face --> poses
-  pose --> poses
-  poses --> cool[Hold, then cooldown]
-  hold --> ui[Transcript, chart, debug]
-  cool --> ui
+  net --> hold
+  hold --> ui[Transcript, library, debug]
 ```
 
-Sign mode runs the hand landmarker every frame and the face landmarker as well, because hello and thank you need the face. Meme mode adds the pose landmarker for shrug and crossed arms. The same feature and pose functions run on the **Play sample** clip, which is just synthetic landmarks, so the demo and the tests share a path.
+The page runs the hand landmarker every frame and the face landmarker as well, because hello and thank you need the face. There is no body-pose model and no meme mode. Play sample replays one held-out letter through the same classifier the camera uses.
 
 ## Landmarks
 
@@ -109,32 +103,75 @@ Motion is not inside the letter templates. `makeMotionSample` records the wrist 
 
 Rules are ordered so a wave does not also type a space, and a nod does not also type S.
 
-## Meme poses
+## Gestures
 
-`evaluatePoses` scores nine poses and returns a winner only when the best score is at least `0.62` and at least `0.1` ahead of the runner-up. Scores are products of evidence, not sums, so a missing piece (no face, fingers not extended, face not turned) drives the score to zero instead of "half a facepalm".
+Beyond A–Z the library is 36 signs: 25 one-hand gestures, 6 two-hand poses, and hello, thank you, yes, no, and I love you. About 40 was the aim. The gap is at the end of this section.
 
-Distances on the face are divided by face width, same idea as the palm size. A finger on the lips is "close" whether the person is near the camera or not.
+One-hand gestures share the letter network. Two-hand poses are a second, smaller network that runs only when both hands are in frame, and only if it is more sure than the abstain class. The photos are [HaGRID](https://github.com/hukenovs/hagrid) (CC BY 4.0). The first thirteen use `Jayabalambika/hagrid-classification-512p-dataset`. The portable set `zhouxzh/portable-hagridv2-mediapipe-hand` added the inverted shapes, gun, thumb index, and quiet. Grab, grip, and the two-hand poses come from `testdummyvt/hagRIDv2_512px_10GB` (the classification revision), which is a sample of every HaGRIDv2 class. `training/extract_gestures.py`, `extract_hagrid_v2.py`, and `extract_hagrid_more.py` run the same Hand Landmarker the page uses and keep up to 160 photos per class. The raw photos are not committed.
 
-The awkward pairs are separated by construction:
+| Network label | HaGRID class | Photos kept | Shape |
+| --- | --- | --- | --- |
+| call me | call | 160 | Thumb and pinky out |
+| thumbs up | like | 160 | Fist, thumb up |
+| thumbs down | dislike | 160 | Fist, thumb down |
+| fist | fist | 160 | Closed fist |
+| point | one | 160 | Index up |
+| two | two_up | 160 | Index and middle together |
+| two inverted | two_up_inverted | 132 | Same fingers, hand turned over |
+| three | three | 160 | Index, middle, and ring |
+| three thumb | three2 | 160 | Thumb, index, and middle |
+| three spread | three3 | 120 | Index, middle, and pinky |
+| four | four | 160 | Four fingers up |
+| open palm | palm | 160 | Open hand |
+| stop | stop | 160 | Palm toward the camera |
+| stop inverted | stop_inverted | 160 | Same palm, hand turned over |
+| peace | peace | 160 | Index and middle apart |
+| peace inverted | peace_inverted | 125 | Same fingers, hand turned over |
+| ok | ok | 160 | Thumb and index meet |
+| rock | rock | 160 | Index and pinky up |
+| pinky | little_finger | 160 | Pinky up |
+| middle finger | middle_finger | 160 | Middle finger up |
+| gun | three_gun | 91 | Index and middle forward, thumb up |
+| thumb index | thumb_index | 160 | Thumb and index out |
+| quiet | mute | 35 | Index up, other fingers in |
+| grab | grabbing | 160 | Fingers closing |
+| grip | grip | 160 | Fingers curled, as if holding |
 
-- Thinking requires the **other** fingers to be curled. An open hand on the face is a facepalm, not thinking.
-- The turned-away palm needs face yaw. Yaw is how far the nose sits from the midpoint of the eyes, divided by the eye distance. A frontal open palm does not match.
-- The downward point and the sideways point both have an extended index. One wants the fingertip below the knuckle, the other wants it out to the side. The straight-arm check uses the elbow angle when pose landmarks exist.
-- Shrug is shoulders close to the ears, elbows bent, wrists outside the shoulders. Crossed arms is each wrist closer to the opposite shoulder. Clasped hands is both wrists together in front of the chest, elbows bent, and not crossed. Shrug multiplies by `1 - crossed` so a shrug and crossed arms cannot win together.
-- Pointing is an extended index with the other fingers in. Sideways still wants the fingertip out from the knuckle and a reaching arm. Straight up wants the fingertip above the knuckle and away from the mouth, so a finger on the chin stays thinking.
-- Elbow angles are measured in the image plane, after `x` is multiplied by width/height. Pose-landmark `z` is not in the same units as `x` and `y` (a wrist can sit near `z = -1.5` while the shoulders only span `0.3` in `x`). Using that depth as a third dimension made a real bent elbow look almost straight, so shrug, crossed arms, and a straight pointing arm scored about zero on a webcam even when the picture was obvious. Hand and face distances were already 2D, which is why thinking could still fire from the sample clip while a live shrug did not.
+Two-hand signs use both hands, ordered by wrist x, plus the gap between the wrists and the index tips. `training/train_two.py` writes `src/lib/twohand-model.json`.
 
-The picture is a WebP in `public/memes/`, named from the pose id in `src/lib/memes.ts`. Nothing in the detector knows what the image looks like. Sources are listed in the README.
+| Network label | HaGRID class | Photos kept | Shape |
+| --- | --- | --- | --- |
+| heart | hand_heart | 160 | Both hands form a heart |
+| pray | holy | 66 | Palms pressed together |
+| camera | take_picture | 160 | Both hands frame a picture |
+| double L | thumb_index2 | 160 | Both hands make an L |
+| timeout | timeout | 160 | Two flat hands make a T |
+| x | xsign | 160 | Hands crossed in front of the chest |
+
+A gesture is typed as a word, with a space in front of it. A letter is typed as one character. Thumbs down still hits the delete rule before the network, and a very open hand still types a space, so those two shapes do double duty. A confident two-hand sign replaces that space, so a T made of two flat hands is timeout rather than space.
+
+One-hand held-out accuracy is in `training/metrics.json`. On the split taken before augmentation, the network is 93.8% correct when each sample is read at the aspect it was captured with (1,047/1,116). Letters alone are 92.6% (348/376). One-hand gestures alone are 94.5% (699/740). Forcing every sample through a 16:9 correction, including gesture photos that were not 16:9, drops the combined number to 81.0% (904/1,116). Forcing 4:3 scores 85.0% (949/1,116). That is the wrong aspect, not the webcam path. The page passes the live frame's width/height.
+
+The weak letter on this split is C at 8/11 (73%). Also under 90%: B 11/14, W 12/15, F 10/12, O 17/20, D 12/14, R 13/15, M 16/18. The weak one-hand gestures are grab at 24/32 (75%) and grip at 25/32 (78%). Also under 90%: quiet 6/7, fist 28/32, pinky 28/32. A class stays in the model when that accuracy is at least 55%. None of the 25 fell under that line.
+
+Two-hand held-out accuracy is in `training/twohand-metrics.json`. The six signs are 173/173. Pray is 13/13 because only 66 prayer photos had both hands found. The network also trains on 160 real two-hand photos labelled no_gesture, so it can abstain. On the holdout, 1/32 of those is called a sign at the 0.5 probability bar the page uses. The other 31 stay silent.
+
+### Why this is not 40 signs
+
+`testdummyvt/hagRIDv2_512px_10GB` has every HaGRIDv2 class, about 2,500 training photos each. I landmarked the ones that were missing. hand_heart2 is a second heart a person would not aim for as its own sign, so it is not in the chart even though a model can tell the photos apart. The HaGRID class named point is the same idea as the point already trained from class one, so it is not a second sign. no_gesture is the abstain class, not a sign.
+
+`luciayen/pose-extra-WLASL` still has the word poses, 4 to 15 clips for a common gloss. The 44-word motion network scored 25/81 (31%). On the peak frame, please, water, and thank you are all a flat hand below the face, so a rule would not separate them either. That model is not in the page. The numbers are in `training/word-metrics.json`.
+
+Those two blocks are why the library stops at 36.
 
 ## Smoothing
 
 A detector that types on every frame is unusable. `stepHold` is a tiny state machine with a fake clock in the tests:
 
-- The same label has to be present for `holdMs` (1s for letters, 0.7s for poses) before it commits once.
+- The same label has to be present for `holdMs` (about 0.8s) before it commits once.
 - The next frames of the same hold do not commit again.
 - For letters, keeping the hold going commits a repeat after another 1.3s, so "book" is possible without dropping the hand for every double letter.
-- A gap shorter than ~180ms is ignored. A longer gap releases the lock, and the same letter can be signed again from scratch.
-- Poses do not repeat in place. After a commit they cool down for 2.2s, and the hold timer restarts when the cooldown ends, so the person has to keep the pose for another 0.7s.
+- A gap shorter than ~180ms is ignored. A longer gap releases the lock, and the same sign can be made again from scratch.
 
 The transcript is a pure reducer: letter, word (with a space if the text does not already end in whitespace), space, delete, clear.
 
@@ -149,18 +186,18 @@ Vitest, node environment, no browser and no webcam. The tests build hands from t
 - A scrambled point cloud is "nothing", not a random letter.
 - Space, delete, I love you, no, hello, thank you, yes, J, and Z fire on the cues they should, and a still I or D does not become J or Z.
 - Wave, nod, zigzag, flick, and leaving-the-chin are tested as lists of points, including the "not enough frames" case.
-- The hold timer is stepped with explicit timestamps: no early commit, no double commit, flicker resets, grace period, repeat, release, and the pose cooldown.
-- Each meme pose has a fixture. A neutral stance is null. One hand at the temple is not "mind blown". A frontal palm is not the turned-away pose.
-- The sample clip is run through the real classifier and the real pose function.
+- The hold timer is stepped with explicit timestamps: no early commit, no double commit, flicker resets, grace period, repeat, and release.
+- Held-out real hands, letters and gestures, are replayed through the browser network. The golden feature vector is checked against Python.
+- The sample clip is one held-out L run through the real classifier.
 
 That is the point of keeping detection pure. I can regress a threshold without posing for the camera.
 
 ## Trade-offs
 
-- **A small network on real landmarks, not a cartoon template.** The first version's templates were feature vectors of a hand I drew in code. They matched that drawing and failed on a real webcam: almost every letter was unknown or wrong, and a loose "thank you" rule was the only thing that committed. The replacement is a 73-input MLP (64 and 32 ReLU units, 24-way softmax) trained on [sid220/asl-now-fingerspelling](https://huggingface.co/datasets/sid220/asl-now-fingerspelling), MIT licensed, about 2,100 real MediaPipe captures. Held-out accuracy is **96.0%** at a 16:9 aspect (376 samples) and **96.8%** at 4:3. R is the weak one (about 73% on 15 held-out frames) because crossed fingers are subtle in a single view. J and Z are still motion, not classes.
+- **A small network on real landmarks, not a cartoon template.** The first version's templates were feature vectors of a hand I drew in code. They matched that drawing and failed on a real webcam: almost every letter was unknown or wrong, and a loose "thank you" rule was the only thing that committed. The replacement is a 73-input MLP (128 and 64 ReLU units, then a softmax over the letters and the 25 one-hand gestures) trained on [sid220/asl-now-fingerspelling](https://huggingface.co/datasets/sid220/asl-now-fingerspelling), MIT licensed, about 2,100 real MediaPipe captures, plus HaGRID hand photos. Held-out accuracy at each sample's own aspect is **93.8%** (1,047/1,116). C is the weak letter (8/11) because the curve is subtle in a single view. J and Z are still motion, not classes. A second network reads the six two-hand poses.
 - **Personal k-NN on top.** The network has never seen Milan's hand. Teach mode records about 24 feature vectors per letter into localStorage. If the nearest saved samples agree and sit close in the same standardised space as the network, that label overrides the network. Export and import are a JSON file, so a calibration can move to another browser.
 - **Three models on the main thread.** It is simple and the FPS counter makes the cost visible. A worker would keep the UI smoother and would complicate the demo. I would only do that after the number was actually a problem.
-- **Monkey stills, stored in the repo.** The meme cards are reaction photos of monkeys, saved as small WebPs so the page does not hotlink them. Four of them (chin, both middle fingers, pointing up, clasped hands) are the files supplied for this demo. The others are credited Imgflip templates. The README lists each source. Swapping a file does not change detection. The pose id `drake-nah` is still the turned-away palm; its card is the middle-finger monkey.
+- **Gestures share the letter network.** Twenty-five HaGRID classes sit in the same MLP as the alphabet. Shapes that are almost a letter (peace and V, point and D, two and U, four and B, ok and F, pinky and I) are where the accuracy dips. I kept a class when its held-out accuracy stayed above 55%. None of the twenty-five fell under that line on this split. The weak letter is C (8/11). The weak gestures are grab (24/32) and grip (25/32). Two-hand poses are a separate 152-input network, because a heart is not a property of either hand alone.
 
 ## What I would do next
 
@@ -176,7 +213,10 @@ Other smaller steps: let the user save their own template for a letter that I ke
 They were nearest-neighbour against a hand I authored in code. That drawing is internally consistent, so the unit tests passed, and it has almost nothing to do with where MediaPipe puts a real thumb. On top of that, three coordinate bugs made every real frame a different shape from the template: x and y are normalised by width and height separately, so a 16:9 frame stretches distances; MediaPipe's Left/Right label assumes a mirrored selfie and we were feeding it the raw frame, so the mirror into a canonical hand often went the wrong way; and a loose "flat hand leaving the chin" rule fired "thank you" whenever nothing else matched. The fix is aspect correction (`x` and `z` multiplied by width/height), chirality from the landmark cross product instead of the label, a network trained on real landmarks, and word signs that only replace a letter from the same family.
 
 **What is the training pipeline?**
-`training/train.py` downloads the dataset (it is gitignored), builds the same 73 features the browser computes, augments with small rotations, jitter, and a range of aspects, and trains the MLP in NumPy. Weights land in `src/lib/letter-model.json`. Inference is three matrix multiplies. No TensorFlow in the page. The held-out numbers are in `training/metrics.json`, including the confusion matrix.
+`training/train.py` downloads the fingerspelling set (it is gitignored), reads the HaGRID landmark JSON, builds the same 73 features the browser computes, augments with small rotations, jitter, and a range of aspects, and trains the MLP in NumPy. Weights land in `src/lib/letter-model.json`. Inference is three matrix multiplies. No TensorFlow in the page. The held-out numbers are in `training/metrics.json`, including the confusion matrix. `training/train_two.py` does the same for both hands and writes `src/lib/twohand-model.json`. `training/train_words.py` is the WLASL pose experiment. Its holdout was 31%, so the page does not load that model.
+
+**Why is the library 36 signs and not about 40?**
+Thirty-one still poses come from HaGRID photos I could landmark, and five motion signs are the rules above. The second heart class is the same gesture. The extra HaGRID point class is the point I already have. Please, sorry, help, eat, drink, and water are in a pose dump with about 7 to 15 clips each, and please does not separate from a flat hand at the chest. I would rather stop at 36 measured signs than add a word the holdout misses.
 
 **Why not just use MediaPipe's gesture recognizer?**
 It already knows a few shapes, including thumbs up and the I-love-you hand. It does not know the fingerspelling alphabet, and it will not explain a mistake. I use the landmarker and do the classification myself so I can test it and talk through a single letter.
@@ -205,11 +245,14 @@ Index extended, middle, ring, and pinky curled, thumb out to the side. The netwo
 **Why can J false-positive?**
 Because I detect "I, and the pinky moved in a hook-like way", not the letter J. If the hand is an I and the pinky travels because the whole hand moved unevenly, the cue can trip. The hold time makes a one-frame blip survivable. It does not make the cue correct. I would say that out loud rather than call it solved.
 
-**How is a meme pose different from a letter?**
-A letter is one hand, a feature vector, and the network (or the user's saved samples). A pose is allowed to use the face and the body, and the decision is a set of geometric predicates with a margin over the other poses. Those predicates use the same width/height correction as the letters, or a 16:9 frame would stretch "near the mouth" differently from "near the chin". Body angles ignore pose depth: MediaPipe's pose `z` is not on the image-plane scale, and folding it into the elbow angle made shrug and crossed arms miss on a real camera. Thinking is "index on the mouth, other fingers in". Pointing up is that same index held up and away from the mouth. Shrug does not look at the hand shape at all; clasped hands is the opposite of a shrug, both wrists together at the chest. They share the hold timer and nothing else. The card that pops up is a monkey photo for that reaction. The README credits each file.
+**Where did the meme mode go?**
+It is gone. The tab, the pose rules, the pose landmarker, and the monkey pictures are not in this build. The page is signs only.
+
+**How is a gesture different from a letter?**
+Same hand, same features, same network. A letter is one character in the transcript. A gesture label is longer than one character, so it is inserted as a word with a space in front. Hello, thank you, yes, J, and Z are still motion rules on top of that, because a single still frame cannot show a wave, a nod, or a drawn letter.
 
 **How did you test without a camera?**
-Synthetic landmarks and a fake clock. The sample button on the page is the same idea pointed at the UI: it feeds the clip through `classifySign` and `evaluatePoses`. The webcam path is real MediaPipe, but the bugs I care about in the classifier do not require it.
+Synthetic landmarks and a fake clock. The sample button on the page is the same idea pointed at the UI: it feeds one held-out L through `classifySign`. The webcam path is real MediaPipe, but the bugs I care about in the classifier do not require it.
 
 **What is the privacy story, precisely?**
 Frames are processed in the tab. There is no backend in this repo. The network traffic is the page, the font CSS, the WASM files from jsDelivr, and the `.task` weights from Google storage. I should not say "no network". I should say "no frames leave".

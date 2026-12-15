@@ -1,0 +1,207 @@
+{
+  "dataset": {
+    "name": "luciayen/pose-extra-WLASL",
+    "source": "https://huggingface.co/datasets/luciayen/pose-extra-WLASL",
+    "notes": "MediaPipe Holistic poses derived from WLASL isolated signs. Clips are gitignored."
+  },
+  "holdout": "20% of clips per gloss, before augmentation",
+  "round1_accuracy": 0.30864197530864196,
+  "dropped": [
+    "again",
+    "drink",
+    "eat",
+    "father",
+    "finish",
+    "food",
+    "friend",
+    "good",
+    "happy",
+    "home",
+    "hot",
+    "house",
+    "know",
+    "like",
+    "love",
+    "mother",
+    "no",
+    "please",
+    "small",
+    "thank you",
+    "time",
+    "want",
+    "where",
+    "work",
+    "yes",
+    "you"
+  ],
+  "accuracy": 0.5789473684210527,
+  "test_clips": 38,
+  "train_feature_rows": 888,
+  "signs": 18,
+  "per_class": {
+    "bad": {
+      "correct": 1,
+      "total": 2,
+      "accuracy": 0.5
+    },
+    "big": {
+      "correct": 2,
+      "total": 2,
+      "accuracy": 1.0
+    },
+    "cold": {
+      "correct": 2,
+      "total": 2,
+      "accuracy": 1.0
+    },
+    "family": {
+      "correct": 1,
+      "total": 2,
+      "accuracy": 0.5
+    },
+    "go": {
+      "correct": 1,
+      "total": 3,
+      "accuracy": 0.3333333333333333
+    },
+    "help": {
+      "correct": 1,
+      "total": 3,
+      "accuracy": 0.3333333333333333
+    },
+    "how": {
+      "correct": 0,
+      "total": 2,
+      "accuracy": 0.0
+    },
+    "learn": {
+      "correct": 2,
+      "total": 2,
+      "accuracy": 1.0
+    },
+    "more": {
+      "correct": 2,
+      "total": 2,
+      "accuracy": 1.0
+    },
+    "play": {
+      "correct": 1,
+      "total": 2,
+      "accuracy": 0.5
+    },
+    "sad": {
+      "correct": 2,
+      "total": 2,
+      "accuracy": 1.0
+    },
+    "school": {
+      "correct": 1,
+      "total": 2,
+      "accuracy": 0.5
+    },
+    "sorry": {
+      "correct": 1,
+      "total": 1,
+      "accuracy": 1.0
+    },
+    "today": {
+      "correct": 0,
+      "total": 2,
+      "accuracy": 0.0
+    },
+    "water": {
+      "correct": 1,
+      "total": 2,
+      "accuracy": 0.5
+    },
+    "what": {
+      "correct": 1,
+      "total": 2,
+      "accuracy": 0.5
+    },
+    "who": {
+      "correct": 2,
+      "total": 3,
+      "accuracy": 0.6666666666666666
+    },
+    "why": {
+      "correct": 1,
+      "total": 2,
+      "accuracy": 0.5
+    }
+  },
+  "weak": [
+    {
+      "label": "bad",
+      "correct": 1,
+      "total": 2,
+      "accuracy": 0.5
+    },
+    {
+      "label": "family",
+      "correct": 1,
+      "total": 2,
+      "accuracy": 0.5
+    },
+    {
+      "label": "go",
+      "correct": 1,
+      "total": 3,
+      "accuracy": 0.3333333333333333
+    },
+    {
+      "label": "help",
+      "correct": 1,
+      "total": 3,
+      "accuracy": 0.3333333333333333
+    },
+    {
+      "label": "how",
+      "correct": 0,
+      "total": 2,
+      "accuracy": 0.0
+    },
+    {
+      "label": "play",
+      "correct": 1,
+      "total": 2,
+      "accuracy": 0.5
+    },
+    {
+      "label": "school",
+      "correct": 1,
+      "total": 2,
+      "accuracy": 0.5
+    },
+    {
+      "label": "today",
+      "correct": 0,
+      "total": 2,
+      "accuracy": 0.0
+    },
+    {
+      "label": "water",
+      "correct": 1,
+      "total": 2,
+      "accuracy": 0.5
+    },
+    {
+      "label": "what",
+      "correct": 1,
+      "total": 2,
+      "accuracy": 0.5
+    },
+    {
+      "label": "who",
+      "correct": 2,
+      "total": 3,
+      "accuracy": 0.6666666666666666
+    },
+    {
+      "label": "why",
+      "correct": 1,
+      "total": 2,
+      "accuracy": 0.5
+    }
+  ]
+}

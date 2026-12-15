@@ -7,5 +7,7 @@ coverage
 playwright-report
 test-results
 training/data/
+training/word-model.json
+training/word-golden.json
 training/__pycache__/
 __pycache__/

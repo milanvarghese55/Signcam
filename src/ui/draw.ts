@@ -1,13 +1,6 @@
 import { HAND_CONNECTIONS, type Handedness } from '../lib/hand';
 import type { Landmark } from '../lib/geometry';
 
-const POSE_EDGES: ReadonlyArray<readonly [number, number]> = [
-  [7, 11], [8, 12],
-  [11, 12],
-  [11, 13], [13, 15],
-  [12, 14], [14, 16],
-];
-
 export interface DrawableHand {
   landmarks: Landmark[];
   handedness: Handedness;
@@ -59,37 +52,6 @@ export function drawHands(
       ctx.arc(x, y, Math.max(2.5, width / 140), 0, Math.PI * 2);
       ctx.fill();
     }
-  }
-  ctx.restore();
-}
-
-export function drawPose(
-  ctx: CanvasRenderingContext2D,
-  pose: Landmark[],
-  width: number,
-  height: number,
-  mirror: boolean,
-): void {
-  ctx.save();
-  ctx.strokeStyle = 'rgba(142, 182, 255, 0.85)';
-  ctx.fillStyle = '#8eb6ff';
-  ctx.lineWidth = Math.max(2, width / 200);
-  ctx.beginPath();
-  for (const [a, b] of POSE_EDGES) {
-    if (!pose[a] || !pose[b]) continue;
-    const [x1, y1] = xy(pose[a], width, height, mirror);
-    const [x2, y2] = xy(pose[b], width, height, mirror);
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-  }
-  ctx.stroke();
-  for (const index of [0, 7, 8, 11, 12, 13, 14, 15, 16]) {
-    const point = pose[index];
-    if (!point || (point.x === 0 && point.y === 0)) continue;
-    const [x, y] = xy(point, width, height, mirror);
-    ctx.beginPath();
-    ctx.arc(x, y, Math.max(3, width / 150), 0, Math.PI * 2);
-    ctx.fill();
   }
   ctx.restore();
 }
