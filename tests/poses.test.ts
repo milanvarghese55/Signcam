@@ -155,6 +155,17 @@ describe('meme poses', () => {
     expect(result.best?.id).toBe('pointing');
   });
 
+  it('sees an index finger pointed up, away from the mouth, as the pointing pose', () => {
+    const seen = face({ yaw: 0 });
+    const result = evaluatePoses(
+      observe({
+        face: seen,
+        hands: [pointAt(shape({ curl: [0.4, 0.04, 0.96, 0.96, 0.96], thumbOut: 0.3 }), 8, { x: 0.72, y: 0.16 }, 0.12)],
+      }),
+    );
+    expect(result.best?.id).toBe('pointing');
+  });
+
   it('sees raised shoulders and bent elbows as a shrug', () => {
     const pose = body({
       7: { x: 0.64, y: 0.28, z: 0 },
@@ -210,6 +221,23 @@ describe('meme poses', () => {
     });
     const result = evaluatePoses(observe({ pose }));
     expect(result.best?.id).toBe('crossed-arms');
+  });
+
+  it('sees both wrists together at the chest as clasped hands, not crossed arms', () => {
+    const pose = body({
+      7: { x: 0.62, y: 0.22, z: 0 },
+      8: { x: 0.38, y: 0.22, z: 0 },
+      11: { x: 0.64, y: 0.42, z: 0 },
+      12: { x: 0.36, y: 0.42, z: 0 },
+      13: { x: 0.76, y: 0.56, z: 0 },
+      14: { x: 0.24, y: 0.56, z: 0 },
+      15: { x: 0.52, y: 0.58, z: 0 },
+      16: { x: 0.48, y: 0.58, z: 0 },
+    });
+    const result = evaluatePoses(observe({ pose }));
+    expect(result.best?.id).toBe('clasped');
+    const crossed = result.scores.find((score) => score.id === 'crossed-arms')?.score ?? 1;
+    expect(crossed).toBeLessThan(0.2);
   });
 
   it('stays quiet for a neutral stance', () => {

@@ -56,7 +56,7 @@ export const MEMES: readonly MemeCard[] = [
     id: 'pointing',
     title: "That's me",
     file: 'memes/pointing.webp',
-    how: 'Point off to the side, arm out',
+    how: 'Point up, or off to the side',
     caption: 'That\'s me.',
   },
   {
@@ -65,6 +65,13 @@ export const MEMES: readonly MemeCard[] = [
     file: 'memes/unimpressed.webp',
     how: 'Fold your arms across your chest',
     caption: 'Unimpressed.',
+  },
+  {
+    id: 'clasped',
+    title: 'Smirk',
+    file: 'memes/clasped.webp',
+    how: 'Clasp your hands in front of your chest',
+    caption: 'Heh.',
   },
 ];
 

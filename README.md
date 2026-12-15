@@ -24,7 +24,7 @@ It is a portfolio project: a 2nd-year CS piece that is small enough to explain i
 
 **Meme mode**
 
-- Eight poses: thinking, a turned-away open palm, a downward point, facepalm, hands at the temples, shrug, a sideways point, and crossed arms.
+- Nine poses: thinking, a turned-away open palm, a downward point, facepalm, hands at the temples, shrug, a point up or off to the side, crossed arms, and hands clasped at the chest.
 - The matching card pops in after the pose is held for about 0.7s, then the detector cools down so it does not fire every frame.
 - The matching card is a monkey reaction still (see credits below). Swap the file if you want a different picture; the detector does not care what the image looks like.
 - Snap saves a PNG: the webcam frame on the left, the meme on the right.
@@ -89,23 +89,25 @@ The registry is `src/lib/memes.ts`. Each pose has a `file` under `public/memes/`
 | `facepalm` | `public/memes/facepalm.webp` | Facepalm | Open hand covering the face |
 | `mind-blown` | `public/memes/mind-blown.webp` | Mind blown | Both hands beside the temples |
 | `shrug` | `public/memes/shrug.webp` | Shrug | Shoulders up, elbows bent, hands out |
-| `pointing` | `public/memes/pointing.webp` | That's me | Index pointing sideways, arm out |
+| `pointing` | `public/memes/pointing.webp` | That's me | Index pointing up, or sideways with the arm out |
 | `crossed-arms` | `public/memes/unimpressed.webp` | Unimpressed | Wrists crossed over the chest |
+| `clasped` | `public/memes/clasped.webp` | Smirk | Both hands clasped in front of the chest |
 
 ## Meme credits
 
-These stills are the property of their respective owners. They are included only so this non-commercial student demo can show a monkey reaction when a pose matches. They are real photos (blank Imgflip templates where one existed, no caption baked in), resized to at most 800px and saved as WebP. The pose id stays the same when the picture changes, so `drake-nah` is still the turned-away palm.
+These stills are the property of their respective owners. They are included only so this non-commercial student demo can show a monkey reaction when a pose matches. They are real photos (blank Imgflip templates where one existed, no caption baked in), resized to at most 800px and saved as WebP. The pose id stays the same when the picture changes, so `drake-nah` is still the turned-away palm. Four of the stills were supplied as files for this demo and are stored as converted WebPs of those files. A faint watermark that was already in the file is still in the WebP.
 
 | File | What it is | Source |
 | --- | --- | --- |
-| `thinking.webp` | Chimpanzee, hand at the mouth | [Thinking monkey](https://imgflip.com/meme/130015934/Thinking-monkey) |
-| `nope.webp` | Orangutan holding up both middle fingers | [Middle Finger Monkey](https://imgflip.com/meme/22266111/Middle-Finger-Monkey), blank template |
+| `thinking.webp` | Monkey with a finger on its chin | File supplied for this demo |
+| `nope.webp` | Monkey holding up both middle fingers | File supplied for this demo |
 | `yes.webp` | Young orangutan with a thumb up | [Thumb-up monkey](https://imgflip.com/meme/95444902/Thumb-up-monkey) |
 | `facepalm.webp` | Japanese macaque with a hand over its face | Lower half of [monkey facepalm](https://imgflip.com/meme/375984886/monkey-facepalm) |
 | `mind-blown.webp` | Young orangutan, mouth open | [Shocked Monkey](https://imgflip.com/meme/18106346/Shocked-Monkey) |
 | `shrug.webp` | White monkey with both arms out | Left panel of [Confused white monkey](https://imgflip.com/meme/68452752/Confused-white-monkey) |
-| `pointing.webp` | Golden lion tamarin pointing | [monkey pointing finger](https://imgflip.com/meme/103817094/monkey-pointing-finger) |
+| `pointing.webp` | Laughing monkey pointing one index finger up | File supplied for this demo |
 | `unimpressed.webp` | White-faced capuchin looking unimpressed | [Grumpy Capuchin](https://imgflip.com/meme/50408715/Grumpy-Capuchin), blank template |
+| `clasped.webp` | Smirking monkey with both hands clasped at the chest | File supplied for this demo |
 
 ## Layout
 

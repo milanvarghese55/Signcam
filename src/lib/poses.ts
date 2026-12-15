@@ -11,6 +11,7 @@ export const MEME_IDS = [
   'shrug',
   'pointing',
   'crossed-arms',
+  'clasped',
 ] as const;
 
 export type MemeId = (typeof MEME_IDS)[number];
@@ -196,6 +197,8 @@ function scorePointing(input: PoseObservation, scale: number | null): number {
     const dx = tip.x - mcp.x;
     const dy = Math.abs(tip.y - mcp.y);
     const horizontal = rising(Math.abs(dx), 0.03, 0.1) * falling(dy / Math.max(Math.abs(dx), 0.001), 0.55, 1.5);
+    const up = mcp.y - tip.y;
+    const upward = rising(up, 0.02, 0.08) * falling(Math.abs(dx) / Math.max(up, 0.001), 0.55, 1.6);
     const offMouth =
       input.face && scale ? rising(dist2d(tip, input.face[FACE.upperLip]) / scale, 0.55, 1.1) : 1;
     const straight = Math.max(
@@ -205,7 +208,9 @@ function scorePointing(input: PoseObservation, scale: number | null): number {
     const far =
       input.face && scale ? rising(Math.abs(tip.x - input.face[FACE.nose].x) / scale, 0.7, 1.4) : 0.6;
     const reach = input.pose ? Math.max(straight, far * 0.5) : far;
-    best = Math.max(best, indexUp * othersDown * horizontal * offMouth * frontal * (0.35 + 0.65 * reach));
+    const sideways = indexUp * othersDown * horizontal * offMouth * frontal * (0.35 + 0.65 * reach);
+    const raised = indexUp * othersDown * upward * offMouth * frontal;
+    best = Math.max(best, sideways, raised);
   }
   return best;
 }
@@ -265,6 +270,30 @@ function scoreCrossed(input: PoseObservation): number {
   return (leftCross && rightCross ? 1 : 0) * bent * torso;
 }
 
+/** Both wrists together in front of the chest. Distinct from crossed arms, where the wrists have swapped sides. */
+function scoreClasped(input: PoseObservation): number {
+  const pose = input.pose;
+  if (!pose || pose.length < 17) return 0;
+  const leftShoulder = pose[BODY.leftShoulder];
+  const rightShoulder = pose[BODY.rightShoulder];
+  const leftWrist = pose[BODY.leftWrist];
+  const rightWrist = pose[BODY.rightWrist];
+  const width = dist2d(leftShoulder, rightShoulder);
+  if (width < 0.04) return 0;
+  const together = falling(dist2d(leftWrist, rightWrist) / width, 0.22, 0.62);
+  const mid = (leftShoulder.x + rightShoulder.x) / 2;
+  const centered =
+    falling(Math.abs(leftWrist.x - mid) / width, 0.22, 0.55) *
+    falling(Math.abs(rightWrist.x - mid) / width, 0.22, 0.55);
+  const shoulderY = (leftShoulder.y + rightShoulder.y) / 2;
+  const wristsY = (leftWrist.y + rightWrist.y) / 2;
+  const atChest =
+    rising(wristsY - shoulderY, 0.02, 0.1) * falling(wristsY - shoulderY, width * 0.7, width * 1.7);
+  const bent =
+    falling(elbowBend(pose, 'left'), 1.7, 2.8) * falling(elbowBend(pose, 'right'), 1.7, 2.8);
+  return together * centered * atChest * bent * (1 - scoreCrossed(input));
+}
+
 const SCORERS: { id: MemeId; score: (input: PoseObservation, scale: number | null) => number }[] = [
   { id: 'thinking', score: scoreThinking },
   { id: 'drake-nah', score: scoreDrakeNah },
@@ -274,6 +303,7 @@ const SCORERS: { id: MemeId; score: (input: PoseObservation, scale: number | nul
   { id: 'shrug', score: (input) => scoreShrug(input) },
   { id: 'pointing', score: scorePointing },
   { id: 'crossed-arms', score: (input) => scoreCrossed(input) },
+  { id: 'clasped', score: (input) => scoreClasped(input) },
 ];
 
 /**

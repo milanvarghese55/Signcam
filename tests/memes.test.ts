@@ -14,6 +14,7 @@ describe('monkey meme cards', () => {
       ['shrug', 'Shrug', 'memes/shrug.webp'],
       ['pointing', "That's me", 'memes/pointing.webp'],
       ['crossed-arms', 'Unimpressed', 'memes/unimpressed.webp'],
+      ['clasped', 'Smirk', 'memes/clasped.webp'],
     ]);
   });
 });
