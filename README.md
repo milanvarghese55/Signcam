@@ -1,6 +1,6 @@
 # SignCam
 
-SignCam is a browser app that reads the **ASL fingerspelling alphabet** from a webcam and, in a second mode, spots a handful of **meme poses**. All of the vision runs locally. The camera frames are never uploaded.
+SignCam is a browser app that reads the **ASL fingerspelling alphabet** and a set of **everyday hand gestures** from a webcam. All of the vision runs locally. The camera frames are never uploaded.
 
 It is a portfolio project: a 2nd-year CS piece that is small enough to explain in an interview and tested enough to stand up to questions. The detection code is plain TypeScript, separate from the camera and the page, with unit tests around it.
 
@@ -8,30 +8,20 @@ It is a portfolio project: a 2nd-year CS piece that is small enough to explain i
 
 ![A sample L, held long enough to be typed](docs/screenshots/sign-sample.png)
 
-![Meme mode after the thinking pose](docs/screenshots/meme-pose.png)
-
 ## Features
 
 **Sign mode**
 
 - Live hand landmarks from MediaPipe, drawn on a mirrored preview. Distances use the frame's real aspect ratio, and left/right is taken from the hand shape rather than MediaPipe's selfie label.
-- Letters come from a small network trained on real webcam landmarks (96% held-out accuracy; see `training/README.md`). The debug panel shows the top three probabilities. A short majority vote stops single-frame flicker, then the letter is typed after it holds for about 0.8s.
+- Letters and everyday gestures come from one small network trained on real hand landmarks (94.9% held-out on 792 samples; see `training/README.md`). The debug panel shows the top three probabilities. A short majority vote stops single-frame flicker, then the sign is typed after it holds for about 0.8s.
 - **Teach your hand** records a couple of dozen samples of your own shape. Those stay in this browser and override the network when they are a close match. You can export, import, or clear them.
 - Space (open palm) and delete (thumbs down), plus on-screen Space, Delete, Clear, and Copy.
 - A few whole-word signs that are easy to separate from the alphabet: hello, thank you, yes, no, and I love you.
-- An alphabet chart that highlights the current letter.
+- An alphabet chart and a gesture chart. The cell for the sign you are holding lights up, with a one-line hint for how to make it.
 - J and Z are called out in the UI. They need a motion (a pinky flick, an index-finger zigzag). A still I is I. A still D is D.
+- Thirteen everyday gestures in the same network: call me, thumbs down, fist, four, thumbs up, ok, point, open palm, peace, rock, stop, three, and two. A gesture is typed as a word. Thumbs down also deletes. A fully open hand still types a space.
 
-**Meme mode**
-
-- Nine poses: thinking, a turned-away open palm, a downward point, facepalm, hands at the temples, shrug, a point up or off to the side, crossed arms, and hands clasped at the chest.
-- The matching card pops in after the pose is held for about 0.7s, then the detector cools down so it does not fire every frame.
-- The matching card is a monkey reaction still (see credits below). Swap the file if you want a different picture; the detector does not care what the image looks like.
-- Snap saves a PNG: the webcam frame on the left, the meme on the right.
-
-**Both**
-
-- Landmark overlay toggle, FPS counter, and a feature panel (extensions, top-three letters, pose scores).
+- Landmark overlay toggle, FPS counter, and a feature panel (extensions and the top three signs).
 - Clear messages when the camera is missing, blocked, or busy, and when the model files cannot be downloaded.
 - A **Play sample** button that runs a canned hand through the real classifier, so the page is demoable without posing.
 
@@ -54,7 +44,7 @@ npm run build
 ## Tech stack
 
 - Vite and TypeScript. No framework, no backend.
-- [MediaPipe Tasks Vision](https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker) 0.10.21: Hand Landmarker, Face Landmarker, and Pose Landmarker (lite). WASM comes from the jsDelivr package; the `.task` models come from Google Cloud Storage.
+- [MediaPipe Tasks Vision](https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker) 0.10.21: Hand Landmarker and Face Landmarker. WASM comes from the jsDelivr package; the `.task` models come from Google Cloud Storage.
 - Vitest, ESLint, `tsc --noEmit`.
 - GitHub Actions: lint, typecheck, test, and build on pull requests. A second workflow deploys `dist/` to GitHub Pages on pushes to `main`.
 
@@ -70,54 +60,32 @@ The page does use the network to load itself, the fonts, the WASM runtime, and t
 
 Be straight about these. They are the interesting part.
 
-- This is fingerspelling, not sign language. There is no grammar, no facial grammar, and no two-handed signs beyond the meme poses.
-- J and Z are motion add-ons on top of I and an index point. They are not a real trajectory model.
-- Fist letters (A, E, M, N, S, T) differ mostly by where the thumb sits. MediaPipe's depth is relative and noisy, so a tilted fist can land on the neighbour. The app would rather show nothing than commit a guess that is far from every template.
-- Letters assume the palm faces the camera and the fingers are roughly up, sideways, or down. The features are normalised for distance and for left versus right, not for an arbitrary rotation.
-- Meme poses are hand-written rules on landmarks. They are not a classifier trained on the meme photos. The picture is only what pops up after the pose matches.
+- This is fingerspelling plus a handful of still gestures. It is not sign language. There is no grammar and no facial grammar.
+- Please, sorry, help, eat, drink, and water are not in the model. I did not have labelled hand landmarks for those signs. I did not invent examples.
+- J and Z are motion add-ons on top of I and an index point. Hello, thank you, and yes are motion too. They are not a trajectory model.
+- Some gestures are almost a letter: peace and V, point and D, two and U, four and B, ok and F. The held-out numbers are in `training/metrics.json`. On this split the weakest letter is C at 8/11 (73%). The weakest gesture is two at 27/32 (84%). Combined accuracy at each sample's own aspect is 94.9% on 792 held-out hands. Letters alone are 92.8%. Gestures alone are 96.9%.
+- Forcing every sample, including gesture photos that were not 16:9, through a 16:9 correction drops the combined score to 76.0%. The page does not do that. It passes the live frame's aspect.
 - Gloves, bad light, and a hand leaving the frame all drop the detection. That is expected.
 
-## How to swap a meme image
+## Library
 
-The registry is `src/lib/memes.ts`. Each pose has a `file` under `public/memes/`. Replace that WebP, or point `file` at a new name. Snap composites whatever the `<img>` has loaded. The pose rules do not read the pixels.
+Static signs are one network. Motion signs are rules on top.
 
-| Pose id | File | Card | What the rule looks for |
-| --- | --- | --- | --- |
-| `thinking` | `public/memes/thinking.webp` | Thinking | Index finger on the lips or chin |
-| `drake-nah` | `public/memes/nope.webp` | Nope | Open palm, face turned away |
-| `drake-yes` | `public/memes/yes.webp` | Yes | Index pointing downward, face forward |
-| `facepalm` | `public/memes/facepalm.webp` | Facepalm | Open hand covering the face |
-| `mind-blown` | `public/memes/mind-blown.webp` | Mind blown | Both hands beside the temples |
-| `shrug` | `public/memes/shrug.webp` | Shrug | Shoulders up, elbows bent, hands out |
-| `pointing` | `public/memes/pointing.webp` | That's me | Index pointing up, or sideways with the arm out |
-| `crossed-arms` | `public/memes/unimpressed.webp` | Unimpressed | Wrists crossed over the chest |
-| `clasped` | `public/memes/clasped.webp` | Smirk | Both hands clasped in front of the chest |
-
-## Meme credits
-
-These stills are the property of their respective owners. They are included only so this non-commercial student demo can show a monkey reaction when a pose matches. They are real photos (blank Imgflip templates where one existed, no caption baked in), resized to at most 800px and saved as WebP. The pose id stays the same when the picture changes, so `drake-nah` is still the turned-away palm. Four of the stills were supplied as files for this demo and are stored as converted WebPs of those files. A faint watermark that was already in the file is still in the WebP.
-
-| File | What it is | Source |
-| --- | --- | --- |
-| `thinking.webp` | Monkey with a finger on its chin | File supplied for this demo |
-| `nope.webp` | Monkey holding up both middle fingers | File supplied for this demo |
-| `yes.webp` | Young orangutan with a thumb up | [Thumb-up monkey](https://imgflip.com/meme/95444902/Thumb-up-monkey) |
-| `facepalm.webp` | Japanese macaque with a hand over its face | Lower half of [monkey facepalm](https://imgflip.com/meme/375984886/monkey-facepalm) |
-| `mind-blown.webp` | Young orangutan, mouth open | [Shocked Monkey](https://imgflip.com/meme/18106346/Shocked-Monkey) |
-| `shrug.webp` | White monkey with both arms out | Left panel of [Confused white monkey](https://imgflip.com/meme/68452752/Confused-white-monkey) |
-| `pointing.webp` | Laughing monkey pointing one index finger up | File supplied for this demo |
-| `unimpressed.webp` | White-faced capuchin looking unimpressed | [Grumpy Capuchin](https://imgflip.com/meme/50408715/Grumpy-Capuchin), blank template |
-| `clasped.webp` | Smirking monkey with both hands clasped at the chest | File supplied for this demo |
+| Kind | Signs |
+| --- | --- |
+| Letters | A–I, K–Y, and J and Z as motion |
+| Gestures | call me, thumbs down, fist, four, thumbs up, ok, point, open palm, peace, rock, stop, three, two |
+| Motion words | hello, thank you, yes, plus no and I love you as still shapes |
 
 ## Layout
 
 ```
-src/lib/          features, classifier, poses, smoothing, transcript
+src/lib/          features, classifier, smoothing, transcript, the gesture list
 src/camera/       MediaPipe setup and getUserMedia
 src/ui/           canvas drawing
 src/demo/         the Play sample clip
+training/         download, landmark extraction, and the MLP
 tests/            Vitest, no browser and no camera
-public/memes/     meme stills (WebP), see credits above
 ```
 
 `HOW_IT_WORKS.md` is the interview notes: the pipeline, why the features look like they do, and answers to the questions this project tends to attract.

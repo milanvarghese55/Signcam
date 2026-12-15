@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_HOLD, MEME_HOLD, SIGN_HOLD, stepHold, type HoldState } from '../src/lib/smoothing';
+import { EMPTY_HOLD, SIGN_HOLD, stepHold, type HoldState } from '../src/lib/smoothing';
 
 function holdFor(label: string, ms: number, options = SIGN_HOLD) {
   let state: HoldState = { ...EMPTY_HOLD };
@@ -98,19 +98,4 @@ describe('hold-to-commit', () => {
     expect(step.display).toBeNull();
   });
 
-  it('triggers a pose at 0.7s and then cools down before it can fire again', () => {
-    let state: HoldState = { ...EMPTY_HOLD };
-    const commits: number[] = [];
-    let cooling = false;
-    for (let t = 0; t <= 4000; t += 50) {
-      const step = stepHold(state, { label: 'thinking', confidence: 0.9 }, t, MEME_HOLD);
-      state = step.state;
-      cooling = step.cooling || cooling;
-      if (step.commit) commits.push(t);
-    }
-    expect(commits[0]).toBe(700);
-    expect(cooling).toBe(true);
-    expect(commits[1]).toBeGreaterThanOrEqual(700 + MEME_HOLD.cooldownMs + MEME_HOLD.holdMs);
-    expect(commits[1] - commits[0]).toBeGreaterThan(2200);
-  });
 });

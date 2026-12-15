@@ -6,7 +6,7 @@
     <title>SignCam</title>
     <meta
       name="description"
-      content="SignCam reads ASL fingerspelling and a few meme poses from your webcam. Everything runs in the browser."
+      content="SignCam reads ASL fingerspelling and everyday hand gestures from your webcam. Everything runs in the browser."
     />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -23,12 +23,8 @@
         <span class="logo" aria-hidden="true">Sc</span>
         <div>
           <h1>SignCam</h1>
-          <p>ASL fingerspelling and meme poses, locally in the browser.</p>
+          <p>ASL letters and everyday hand gestures, locally in the browser.</p>
         </div>
-      </div>
-      <div class="tabs" role="tablist" aria-label="Mode">
-        <button id="tab-sign" class="tab active" role="tab" aria-selected="true" type="button">Sign</button>
-        <button id="tab-meme" class="tab" role="tab" aria-selected="false" type="button">Meme</button>
       </div>
       <p class="fps" id="fps">— fps</p>
     </header>
@@ -47,7 +43,6 @@
           <button id="start" class="primary" type="button">Start camera</button>
           <button id="sample" type="button">Play sample</button>
           <label class="check"><input id="landmarks" type="checkbox" checked /> Landmarks</label>
-          <button id="snap" type="button" hidden>Snap PNG</button>
         </div>
         <p class="hint" id="status-line" role="status"></p>
       </section>
@@ -71,8 +66,9 @@
             </div>
           </div>
           <p class="fine">
-            Hold a shape for about a second and it is typed. J is an I plus a pinky flick. Z is an index
-            finger zigzag. Both are approximations. This is fingerspelling, not full sign language.
+            Hold a shape for about a second and it is typed. Letters are fingerspelling. Everyday gestures
+            are whole words. J is an I plus a pinky flick. Z is an index-finger zigzag. Thumbs down deletes.
+            An open hand with the thumb out types a space.
           </p>
           <label class="transcript-label" for="transcript">Text</label>
           <p id="transcript" class="transcript" aria-live="polite">Letters you hold will land here.</p>
@@ -86,8 +82,8 @@
             <button id="teach-toggle" type="button">Teach your hand</button>
             <div id="teach-panel" hidden>
               <p class="fine">
-                Pick a letter, hold your shape, and press Record. About 24 samples are saved in this
-                browser and then take priority over the general model.
+                Pick a letter or gesture, hold your shape, and press Record. About 24 samples are saved
+                in this browser and then take priority over the general model.
               </p>
               <div id="teach-letters" class="chart"></div>
               <p id="teach-status" class="fine">No personal samples yet.</p>
@@ -100,21 +96,12 @@
               </div>
             </div>
           </div>
-          <h2>Also recognised</h2>
+          <h2>Motion signs</h2>
           <ul id="word-list" class="words"></ul>
+          <h2>Gestures</h2>
+          <div id="gesture-chart" class="chart"></div>
           <h2>Alphabet</h2>
           <div id="chart" class="chart"></div>
-        </div>
-
-        <div id="meme-panel" hidden>
-          <p class="eyebrow">Pose</p>
-          <div class="meme-hero" id="meme-hero">
-            <img id="meme-image" alt="" hidden />
-            <p id="meme-caption" class="meme-caption">Hold a pose for a moment.</p>
-          </div>
-          <p class="fine" id="meme-progress">Match a pose and hold it. There is a short cooldown after each one.</p>
-          <h2>Poses</h2>
-          <div id="meme-grid" class="meme-grid"></div>
         </div>
 
         <details class="debug" open>

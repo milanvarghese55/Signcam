@@ -59,14 +59,6 @@ export function majorityLabel(history: (string | null)[], window = 8): string | 
   return null;
 }
 
-export const MEME_HOLD: HoldOptions = {
-  holdMs: 700,
-  repeatMs: 0,
-  graceMs: 160,
-  minConfidence: 0.62,
-  cooldownMs: 2200,
-};
-
 export interface HoldStep {
   state: HoldState;
   display: string | null;

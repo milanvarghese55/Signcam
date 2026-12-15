@@ -33,6 +33,26 @@ export const ALPHABET: readonly AlphabetEntry[] = [
   { letter: 'Z', hint: 'Index draws a Z' },
 ];
 
+/**
+ * Everyday gestures trained on HaGRID photos. The label is what the network
+ * returns. Hints are the shape, not a claim about ASL grammar.
+ */
+export const GESTURES: readonly { label: string; hint: string }[] = [
+  { label: 'call me', hint: 'Thumb and pinky out, like a phone' },
+  { label: 'thumbs down', hint: 'Fist, thumb pointing down' },
+  { label: 'fist', hint: 'Closed fist' },
+  { label: 'four', hint: 'Four fingers up, thumb in' },
+  { label: 'thumbs up', hint: 'Fist, thumb pointing up' },
+  { label: 'ok', hint: 'Thumb and index meet, three up' },
+  { label: 'point', hint: 'Index finger up' },
+  { label: 'open palm', hint: 'Open hand, fingers together' },
+  { label: 'peace', hint: 'Index and middle apart' },
+  { label: 'rock', hint: 'Index and pinky up' },
+  { label: 'stop', hint: 'Palm facing the camera' },
+  { label: 'three', hint: 'Thumb, index, and middle up' },
+  { label: 'two', hint: 'Index and middle up together' },
+];
+
 export const WORD_SIGNS: readonly { label: string; hint: string }[] = [
   { label: 'hello', hint: 'Wave, or open hand at the forehead' },
   { label: 'thank you', hint: 'Flat hand moves out from the chin' },
