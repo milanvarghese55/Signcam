@@ -19,6 +19,8 @@ export type MemeId = (typeof MEME_IDS)[number];
 export interface ObservedHand {
   landmarks: Landmark[];
   handedness: Handedness;
+  /** Which of the tracked person's arms this hand is attached to. */
+  bodySide?: 'left' | 'right';
 }
 
 export interface PoseObservation {
@@ -175,8 +177,23 @@ function scoreDrakeYes(input: PoseObservation, scale: number | null): number {
   return best;
 }
 
+const MIN_VISIBILITY = 0.5;
+
+function visible(point: Landmark | undefined): boolean {
+  if (!point) return false;
+  return point.visibility === undefined || point.visibility >= MIN_VISIBILITY;
+}
+
+function armVisible(pose: Landmark[] | null, side: 'left' | 'right'): boolean {
+  if (!pose || pose.length < 17) return false;
+  const shoulder = pose[side === 'left' ? BODY.leftShoulder : BODY.rightShoulder];
+  const elbow = pose[side === 'left' ? BODY.leftElbow : BODY.rightElbow];
+  const wrist = pose[side === 'left' ? BODY.leftWrist : BODY.rightWrist];
+  return visible(shoulder) && visible(elbow) && visible(wrist);
+}
+
 function armStraightness(pose: Landmark[] | null, side: 'left' | 'right'): number | null {
-  if (!pose || pose.length < 17) return null;
+  if (!armVisible(pose, side) || !pose) return null;
   const shoulder = pose[side === 'left' ? BODY.leftShoulder : BODY.rightShoulder];
   const elbow = pose[side === 'left' ? BODY.leftElbow : BODY.rightElbow];
   const wrist = pose[side === 'left' ? BODY.leftWrist : BODY.rightWrist];
@@ -201,13 +218,12 @@ function scorePointing(input: PoseObservation, scale: number | null): number {
     const upward = rising(up, 0.02, 0.08) * falling(Math.abs(dx) / Math.max(up, 0.001), 0.55, 1.6);
     const offMouth =
       input.face && scale ? rising(dist2d(tip, input.face[FACE.upperLip]) / scale, 0.55, 1.1) : 1;
-    const straight = Math.max(
-      armStraightness(input.pose, 'left') ?? 0,
-      armStraightness(input.pose, 'right') ?? 0,
-    );
+    const straight = hand.bodySide
+      ? (armStraightness(input.pose, hand.bodySide) ?? 0)
+      : Math.max(armStraightness(input.pose, 'left') ?? 0, armStraightness(input.pose, 'right') ?? 0);
     const far =
       input.face && scale ? rising(Math.abs(tip.x - input.face[FACE.nose].x) / scale, 0.7, 1.4) : 0.6;
-    const reach = input.pose ? Math.max(straight, far * 0.5) : far;
+    const reach = hand.bodySide ? straight : input.pose ? Math.max(straight, far * 0.5) : far;
     const sideways = indexUp * othersDown * horizontal * offMouth * frontal * (0.35 + 0.65 * reach);
     const raised = indexUp * othersDown * upward * offMouth * frontal;
     best = Math.max(best, sideways, raised);
@@ -235,6 +251,8 @@ function elbowBend(pose: Landmark[], side: 'left' | 'right'): number {
 function scoreShrug(input: PoseObservation): number {
   const pose = input.pose;
   if (!pose || pose.length < 17) return 0;
+  if (!armVisible(pose, 'left') || !armVisible(pose, 'right')) return 0;
+  if (!visible(pose[BODY.leftEar]) || !visible(pose[BODY.rightEar])) return 0;
   const leftShoulder = pose[BODY.leftShoulder];
   const rightShoulder = pose[BODY.rightShoulder];
   const width = dist2d(leftShoulder, rightShoulder);
@@ -254,6 +272,7 @@ function scoreShrug(input: PoseObservation): number {
 function scoreCrossed(input: PoseObservation): number {
   const pose = input.pose;
   if (!pose || pose.length < 17) return 0;
+  if (!armVisible(pose, 'left') || !armVisible(pose, 'right')) return 0;
   const leftShoulder = pose[BODY.leftShoulder];
   const rightShoulder = pose[BODY.rightShoulder];
   const leftWrist = pose[BODY.leftWrist];
@@ -274,6 +293,7 @@ function scoreCrossed(input: PoseObservation): number {
 function scoreClasped(input: PoseObservation): number {
   const pose = input.pose;
   if (!pose || pose.length < 17) return 0;
+  if (!armVisible(pose, 'left') || !armVisible(pose, 'right')) return 0;
   const leftShoulder = pose[BODY.leftShoulder];
   const rightShoulder = pose[BODY.rightShoulder];
   const leftWrist = pose[BODY.leftWrist];
@@ -314,8 +334,8 @@ function withAspect(input: PoseObservation): PoseObservation {
   const aspect = input.aspect && input.aspect > 0.2 ? input.aspect : 1;
   if (aspect === 1) return input;
   const scale = (point: Landmark): Landmark => ({
+    ...point,
     x: point.x * aspect,
-    y: point.y,
     z: (point.z ?? 0) * aspect,
   });
   return {
