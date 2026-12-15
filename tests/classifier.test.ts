@@ -29,12 +29,11 @@ describe('real hands', () => {
 
   it('undoes a 16:9 squash when the caller passes the aspect', () => {
     const row = real('L');
-    const squashed = row.landmarks.map((point) => ({
-      ...point,
-      x: point.x / row.aspect,
-      z: (point.z ?? 0) / row.aspect,
-    }));
-    expect(classifySign(squashed, 'Left', { aspect: row.aspect }).label).toBe('L');
+    // The fixture is already MediaPipe-normalised (x divided by width). Reading it
+    // as if the frame were square lands on a neighbour. Passing the real aspect
+    // puts x back in the same units as y.
+    expect(classifySign(row.landmarks, 'Left', { aspect: 1 }).label).not.toBe('L');
+    expect(classifySign(row.landmarks, 'Left', { aspect: row.aspect }).label).toBe('L');
   });
 
   it('shows a top-3 ranking', () => {

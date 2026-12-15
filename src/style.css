@@ -258,6 +258,10 @@ h2 {
   gap: 0.35rem;
 }
 
+.chart.gestures {
+  grid-template-columns: repeat(auto-fill, minmax(7.6rem, 1fr));
+}
+
 .cell {
   background: var(--bg-elev-2);
   border-radius: 0.65rem;

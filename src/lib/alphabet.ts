@@ -35,22 +35,33 @@ export const ALPHABET: readonly AlphabetEntry[] = [
 
 /**
  * Everyday gestures trained on HaGRID photos. The label is what the network
- * returns. Hints are the shape, not a claim about ASL grammar.
+ * returns. Hints describe the shape. They are not a claim about ASL grammar.
+ * "Inverted" is HaGRID's name for the same fingers with the hand turned over.
  */
 export const GESTURES: readonly { label: string; hint: string }[] = [
   { label: 'call me', hint: 'Thumb and pinky out, like a phone' },
+  { label: 'thumbs up', hint: 'Fist, thumb pointing up' },
   { label: 'thumbs down', hint: 'Fist, thumb pointing down' },
   { label: 'fist', hint: 'Closed fist' },
-  { label: 'four', hint: 'Four fingers up, thumb in' },
-  { label: 'thumbs up', hint: 'Fist, thumb pointing up' },
-  { label: 'ok', hint: 'Thumb and index meet, three up' },
   { label: 'point', hint: 'Index finger up' },
-  { label: 'open palm', hint: 'Open hand, fingers together' },
-  { label: 'peace', hint: 'Index and middle apart' },
-  { label: 'rock', hint: 'Index and pinky up' },
-  { label: 'stop', hint: 'Palm facing the camera' },
-  { label: 'three', hint: 'Thumb, index, and middle up' },
   { label: 'two', hint: 'Index and middle up together' },
+  { label: 'two inverted', hint: 'Two fingers, hand turned over' },
+  { label: 'three', hint: 'Index, middle, and ring' },
+  { label: 'three thumb', hint: 'Thumb, index, and middle' },
+  { label: 'three spread', hint: 'Index, middle, and pinky' },
+  { label: 'four', hint: 'Four fingers up, thumb in' },
+  { label: 'open palm', hint: 'Open hand, fingers together' },
+  { label: 'stop', hint: 'Palm facing the camera' },
+  { label: 'stop inverted', hint: 'Open palm, hand turned over' },
+  { label: 'peace', hint: 'Index and middle apart' },
+  { label: 'peace inverted', hint: 'Peace sign, hand turned over' },
+  { label: 'ok', hint: 'Thumb and index meet, three up' },
+  { label: 'rock', hint: 'Index and pinky up' },
+  { label: 'pinky', hint: 'Pinky up' },
+  { label: 'middle finger', hint: 'Middle finger up' },
+  { label: 'gun', hint: 'Index and middle forward, thumb up' },
+  { label: 'thumb index', hint: 'Thumb and index out' },
+  { label: 'quiet', hint: 'Index up, other fingers in' },
 ];
 
 export const WORD_SIGNS: readonly { label: string; hint: string }[] = [

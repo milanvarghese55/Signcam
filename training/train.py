@@ -27,20 +27,33 @@ SAMPLE_OUT = ROOT.parent / "src" / "demo" / "sample-letter.json"
 LETTERS = list("ABCDEFGHIKLMNOPQRSTUVWXY")  # no J, no Z
 # Everyday gestures from HaGRID photos. Inverted duplicates (peace_inverted,
 # stop_inverted, …) are left out; they are the same hand turned over.
+# Display names for HaGRID classes with enough labelled photos to hold out.
+# Inverted duplicates stay in the candidate list; train() drops a gesture
+# under 55% held-out accuracy, which is what happens when two shapes match.
 GESTURE_NAMES = {
     "call": "call me",
     "dislike": "thumbs down",
     "fist": "fist",
     "four": "four",
     "like": "thumbs up",
+    "little_finger": "pinky",
+    "middle_finger": "middle finger",
+    "mute": "quiet",
     "ok": "ok",
     "one": "point",
     "palm": "open palm",
     "peace": "peace",
+    "peace_inverted": "peace inverted",
     "rock": "rock",
     "stop": "stop",
+    "stop_inverted": "stop inverted",
     "three": "three",
+    "three2": "three thumb",
+    "three3": "three spread",
+    "three_gun": "gun",
+    "thumb_index": "thumb index",
     "two_up": "two",
+    "two_up_inverted": "two inverted",
 }
 RNG = np.random.default_rng(7)
 
@@ -370,10 +383,10 @@ def write_outputs(result, train_raw, dropped: list[str]) -> None:
                         "what": "ASL fingerspelling A–Z, MediaPipe landmarks from a webcam",
                     },
                     {
-                        "name": "HaGRID via Jayabalambika/hagrid-classification-512p-dataset",
+                        "name": "HaGRID via Jayabalambika/hagrid-classification-512p-dataset and zhouxzh/portable-hagridv2-mediapipe-hand",
                         "license": "CC BY 4.0 (HaGRID images); landmarks extracted locally",
-                        "source": "https://huggingface.co/datasets/Jayabalambika/hagrid-classification-512p-dataset",
-                        "what": "Everyday hand gestures. 160 photos per class, hand landmarks from MediaPipe Hand Landmarker",
+                        "source": "https://github.com/hukenovs/hagrid",
+                        "what": "Everyday hand gestures. Up to 160 photos per class. Landmarks from the same MediaPipe Hand Landmarker the page uses. Classes with fewer than 30 photos, and grabbing (an open hand in this subset), are not in the model.",
                     },
                 ],
                 "dropped_before_final_train": dropped,

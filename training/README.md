@@ -6,9 +6,11 @@ Static letters and everyday gestures share one multilayer perceptron. J, Z, hell
 
 Letters: [sid220/asl-now-fingerspelling](https://huggingface.co/datasets/sid220/asl-now-fingerspelling), MIT. Each file is 21 MediaPipe hand landmarks from a person fingerspelling into a webcam. About 2,100 examples, A–Z. Not committed. `train.py` downloads them into `training/data/`.
 
-Gestures: [HaGRID](https://github.com/hukenovs/hagrid) (CC BY 4.0), via the Hugging Face mirror `Jayabalambika/hagrid-classification-512p-dataset`. `extract_gestures.py` reads one parquet shard per class, runs the same Hand Landmarker the page uses, and keeps 160 hands for call, dislike, fist, four, like, ok, one, palm, peace, rock, stop, three, and two_up. Photos are not saved. The landmark JSON under `training/data/gestures/` is gitignored.
+Gestures: [HaGRID](https://github.com/hukenovs/hagrid) (CC BY 4.0). `extract_gestures.py` reads one parquet shard per class from `Jayabalambika/hagrid-classification-512p-dataset` and keeps 160 hands for call, dislike, fist, four, like, ok, one, palm, peace, rock, stop, three, and two_up. `extract_hagrid_v2.py` reads `zhouxzh/portable-hagridv2-mediapipe-hand` (files under `/tmp/hagridv2`) and adds peace_inverted, stop_inverted, two_up_inverted, three2, three3, three_gun, thumb_index, mute, and little_finger, plus middle_finger (12 photos). Both scripts run the same Hand Landmarker the page uses. Photos are not saved. The landmark JSON under `training/data/gestures/` is gitignored.
 
-Inverted HaGRID classes (peace_inverted, stop_inverted, two_up_inverted, three2) and mute are not in the model.
+Grabbing is extracted but not trained. In this subset the fingers are extended, so it is an open hand, not a separate shape. Grip (9 photos) and no_gesture (3) are not used.
+
+Word signs such as please and sorry: `train_words.py` trains on `luciayen/pose-extra-WLASL` (Holistic poses, not committed). The page does not load that model. See the measured section below.
 
 ## Run
 
@@ -18,10 +20,11 @@ pip install mediapipe pillow pyarrow
 # Hand Landmarker task file, same weights the browser downloads:
 # https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
 python training/extract_gestures.py
+python training/extract_hagrid_v2.py
 python training/train.py
 ```
 
-`extract_gestures.py` expects the task file at `/tmp/models/hand_landmarker.task` and the parquet shards already downloaded under `/tmp/hagrid/data/` (see the shard index in the script). `train.py` only needs `training/data/`.
+`extract_gestures.py` expects the task file at `/tmp/models/hand_landmarker.task` and the parquet shards already downloaded under `/tmp/hagrid/data/` (see the shard index in the script). `extract_hagrid_v2.py` expects the same task file and parquet files under `/tmp/hagridv2/`. `train.py` only needs `training/data/`.
 
 That writes:
 
@@ -35,17 +38,21 @@ A gesture class below 55% held-out accuracy would be dropped and the network ret
 
 ## What the last run measured
 
-20% held out before augmentation. 792 samples. Accuracy when each sample is read at the aspect it was captured with:
+20% held out before augmentation. 995 samples. Accuracy when each sample is read at the aspect it was captured with:
 
-- **94.9%** overall
-- **92.8%** letters only (349/376). Letters are the webcam set, scored at 16:9.
-- **96.9%** gestures only (403/416). Gestures are the HaGRID photos, scored at each photo's own aspect.
+- **96.2%** overall (957/995)
+- **95.5%** letters only (359/376). Letters are the webcam set, scored at 16:9.
+- **96.6%** gestures only (598/619). Gestures are the HaGRID photos, scored at each photo's own aspect.
 
-Weakest letter: **C, 8/11 (73%)**. Also under 90%: B 11/14, F 10/12, M 16/18, P 12/14, R 13/15, W 13/15.
+Weakest letter: **R, 12/15 (80%)**. Also under 90%: D 12/14, S 14/17, W 13/15.
 
-Weakest gesture: **two, 27/32 (84%)**. Every other gesture in the split was at or above 90%.
+Weakest gestures: **pinky, 4/5 (80%)** and **point, 26/32 (81%)**. Every other gesture in the split was at or above 90%. Middle finger is 2/2 on 12 photos, quiet is 7/7 on 35 photos, and pinky is 23 photos. Those counts are the whole class, not a large test.
 
-Forcing every sample through a 16:9 correction, including photos that were not 16:9, scores **76.0%**. Forcing 4:3 scores **81.4%**. Those numbers misuse the aspect of the gesture photos. The browser passes the live frame's width/height, which is the native-aspect case.
+Forcing every sample through a 16:9 correction, including photos that were not 16:9, scores **82.0%** (816/995). Forcing 4:3 scores **86.3%** (859/995). Those numbers misuse the aspect of the gesture photos. The browser passes the live frame's width/height, which is the native-aspect case.
+
+### Word poses that did not make the library
+
+`train_words.py` on 44 WLASL glosses (thank you, yes, no, please, sorry, help, water, eat, drink, and 35 more): **25/81 (31%)** holdout before any class was dropped. Please, thank you, yes, no, mother, and eat were 0 on the clips held out for them. Details are in `training/word-metrics.json`. The page keeps the five motion rules instead of this network.
 
 ## Features
 

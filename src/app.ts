@@ -355,6 +355,7 @@ export function startApp(): void {
 
   function renderGestures(): void {
     const chart = $<HTMLDivElement>('gesture-chart');
+    chart.classList.add('gestures');
     for (const entry of GESTURES) {
       const cell = document.createElement('div');
       cell.className = 'cell';
