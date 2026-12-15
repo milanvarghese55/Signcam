@@ -35,7 +35,7 @@ export async function loadVision(): Promise<VisionSuite> {
     HandLandmarker.createFromOptions(files, {
       baseOptions: { modelAssetPath: HAND_MODEL, delegate },
       runningMode: 'VIDEO',
-      numHands: 2,
+      numHands: 4,
       minHandDetectionConfidence: 0.6,
       minHandPresenceConfidence: 0.5,
       minTrackingConfidence: 0.5,
@@ -45,7 +45,7 @@ export async function loadVision(): Promise<VisionSuite> {
     FaceLandmarker.createFromOptions(files, {
       baseOptions: { modelAssetPath: FACE_MODEL, delegate },
       runningMode: 'VIDEO',
-      numFaces: 1,
+      numFaces: 3,
       minFaceDetectionConfidence: 0.5,
       minFacePresenceConfidence: 0.5,
       minTrackingConfidence: 0.5,
@@ -55,7 +55,7 @@ export async function loadVision(): Promise<VisionSuite> {
     PoseLandmarker.createFromOptions(files, {
       baseOptions: { modelAssetPath: POSE_MODEL, delegate },
       runningMode: 'VIDEO',
-      numPoses: 1,
+      numPoses: 3,
       minPoseDetectionConfidence: 0.5,
       minPosePresenceConfidence: 0.5,
       minTrackingConfidence: 0.5,

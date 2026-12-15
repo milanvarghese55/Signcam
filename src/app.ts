@@ -5,6 +5,7 @@ import { readHandedness } from './lib/hand';
 import { memeById, memeSrc, MEMES } from './lib/memes';
 import { currentForeheadDist, makeMotionSample, readMotion, type MotionSample } from './lib/motion';
 import { evaluatePoses, type MemeId, type PoseObservation } from './lib/poses';
+import { lockSubject, type RawHand } from './lib/subject';
 import { EMPTY_HOLD, MEME_HOLD, SIGN_HOLD, majorityLabel, stepHold, type HoldState } from './lib/smoothing';
 import { modelFeatureVector } from './lib/model-features';
 import type { CalibrationSample } from './lib/calibration';
@@ -47,6 +48,7 @@ export function startApp(): void {
   let labelHistory: (string | null)[] = [];
   let calibration: CalibrationSample[] = loadCalibration();
   let teaching: string | null = null;
+  let subjectAnchor: { x: number; y: number } | null = null;
 
   const liveLabel = $<HTMLParagraphElement>('live-label');
   const confidenceBar = $<HTMLDivElement>('confidence-bar');
@@ -138,6 +140,7 @@ export function startApp(): void {
     motion = [];
     latestHit = null;
     labelHistory = [];
+    subjectAnchor = null;
     $<HTMLButtonElement>('tab-sign').classList.toggle('active', next === 'sign');
     $<HTMLButtonElement>('tab-meme').classList.toggle('active', next === 'meme');
     $<HTMLButtonElement>('tab-sign').setAttribute('aria-selected', String(next === 'sign'));
@@ -233,9 +236,10 @@ export function startApp(): void {
   function detect(now: number): PoseObservation {
     if (!models || video.readyState < 2) return { hands: [], face: null, pose: null };
     const time = stamp(now);
-    let hands: PoseObservation['hands'] = [];
-    let face: Landmark[] | null = null;
-    let pose: Landmark[] | null = null;
+    const aspect = video.videoWidth > 0 && video.videoHeight > 0 ? video.videoWidth / video.videoHeight : 1;
+    let hands: RawHand[] = [];
+    let faces: Landmark[][] = [];
+    let poses: Landmark[][] = [];
     let missed = false;
     try {
       const handsResult = models.hands.detectForVideo(video, time);
@@ -248,20 +252,25 @@ export function startApp(): void {
     }
     try {
       const faceResult = models.face.detectForVideo(video, time);
-      face = faceResult.faceLandmarks[0] ? toPoints(faceResult.faceLandmarks[0]) : null;
+      faces = faceResult.faceLandmarks.map((landmarks) => toPoints(landmarks));
     } catch {
       missed = true;
     }
     if (mode === 'meme') {
       try {
         const poseResult = models.pose.detectForVideo(video, time);
-        pose = poseResult.landmarks[0] ? toPoints(poseResult.landmarks[0]) : null;
+        poses = poseResult.landmarks.map((landmarks) => toPoints(landmarks));
       } catch {
         missed = true;
       }
+      const locked = lockSubject({ poses, faces, hands, aspect, prefer: subjectAnchor });
+      const anchor = locked.pose?.[0] ?? locked.face?.[1] ?? locked.face?.[0];
+      if (anchor) subjectAnchor = { x: anchor.x, y: anchor.y };
+      statusLine.textContent = missed ? 'The vision models missed a frame.' : '';
+      return locked;
     }
     statusLine.textContent = missed ? 'The vision models missed a frame.' : '';
-    return { hands, face, pose };
+    return { hands, face: faces[0] ?? null, pose: null };
   }
 
   function paint(seen: PoseObservation, fromCamera: boolean): void {
@@ -432,6 +441,7 @@ export function startApp(): void {
       ['cross', features ? features.indexMiddleCross.toFixed(2) : '—'],
       ['cluster', features ? features.tipCluster.toFixed(2) : '—'],
       ['pose', seen.pose ? String(seen.pose.length) : 'none'],
+      ['tracked', seen.pose ? `nose ${seen.pose[0].x.toFixed(2)},${seen.pose[0].y.toFixed(2)} · ${seen.hands.length} hand${seen.hands.length === 1 ? '' : 's'}` : seen.face ? 'face only' : 'none'],
       ['poses', evaluatePoses(seen).scores.slice(0, 3).map((score) => `${score.id} ${score.score.toFixed(2)}`).join('  ') || '—'],
     ];
     debugList.replaceChildren();
@@ -537,8 +547,13 @@ export function startApp(): void {
   }
 }
 
-function toPoints(points: { x: number; y: number; z?: number }[]): Landmark[] {
-  return points.map((point) => ({ x: point.x, y: point.y, z: point.z }));
+function toPoints(points: { x: number; y: number; z?: number; visibility?: number }[]): Landmark[] {
+  return points.map((point) => ({
+    x: point.x,
+    y: point.y,
+    z: point.z,
+    visibility: typeof point.visibility === 'number' ? point.visibility : undefined,
+  }));
 }
 
 function pretty(label: string): string {

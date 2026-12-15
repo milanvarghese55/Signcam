@@ -25,6 +25,7 @@ It is a portfolio project: a 2nd-year CS piece that is small enough to explain i
 **Meme mode**
 
 - Nine poses: thinking, a turned-away open palm, a downward point, facepalm, hands at the temples, shrug, a point up or off to the side, crossed arms, and hands clasped at the chest.
+- The sensor follows one person: the closest body near the middle of the frame. A hand counts only when its wrist sits on that body, and the face has to sit on that nose. Limbs the pose model marks as hidden are ignored, so a poster or someone behind you does not pose for you.
 - The matching card pops in after the pose is held for about 0.7s, then the detector cools down so it does not fire every frame.
 - The matching card is a monkey reaction still (see credits below). Swap the file if you want a different picture; the detector does not care what the image looks like.
 - Snap saves a PNG: the webcam frame on the left, the meme on the right.

@@ -2,6 +2,8 @@ export interface Landmark {
   x: number;
   y: number;
   z?: number;
+  /** Pose-model likelihood the joint is visible. Missing means "trust this point". */
+  visibility?: number;
 }
 
 export function dist(a: Landmark, b: Landmark): number {

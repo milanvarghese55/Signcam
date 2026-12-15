@@ -115,6 +115,18 @@ Rules are ordered so a wave does not also type a space, and a nod does not also 
 
 Distances on the face are divided by face width, same idea as the palm size. A finger on the lips is "close" whether the person is near the camera or not.
 
+The three models do not know about each other. Hands, face, and body used to be whatever each model returned first, so a hand at the edge of the room could be scored against the user's mouth, and a low-visibility guess on a poster could look like a shrug. `lockSubject` runs before `evaluatePoses` on a camera frame:
+
+- It keeps the body with the widest shoulders near the middle of the frame. A bigger body is the closer person. A body whose shoulders or mean joint visibility is poor is dropped, which is how clutter loses.
+- The face has to land on that body's nose. A face across the room is not the user's face.
+- A hand is kept only when its wrist is close to that body's left or right wrist, and it is labelled with that side. Pointing then uses the arm the hand is actually attached to, not whichever elbow in the frame looks straighter.
+- If the body model misses the frame entirely, the largest centred face is the fallback, and only hands near that face are kept.
+- The nose from the last frame gets a small bonus, so a person walking behind you does not steal the lock for one frame.
+
+Play sample does not go through this. Its landmarks are already one person.
+
+![The skeleton stays on the nearer person. The smaller figure at the edge is ignored.](docs/screenshots/meme-lock.png)
+
 The awkward pairs are separated by construction:
 
 - Thinking requires the **other** fingers to be curled. An open hand on the face is a facepalm, not thinking.
@@ -150,7 +162,8 @@ Vitest, node environment, no browser and no webcam. The tests build hands from t
 - Space, delete, I love you, no, hello, thank you, yes, J, and Z fire on the cues they should, and a still I or D does not become J or Z.
 - Wave, nod, zigzag, flick, and leaving-the-chin are tested as lists of points, including the "not enough frames" case.
 - The hold timer is stepped with explicit timestamps: no early commit, no double commit, flicker resets, grace period, repeat, release, and the pose cooldown.
-- Each meme pose has a fixture. A neutral stance is null. One hand at the temple is not "mind blown". A frontal palm is not the turned-away pose.
+- Each meme pose has a fixture. A neutral stance is null. One hand at the temple is not "mind blown". A frontal palm is not the turned-away pose. Hidden arms are not a shrug.
+- A centred body wins over a smaller person at the edge. A low-visibility body is dropped. A hand on the tracked wrist is kept and a hand at the edge is not. The lock sticks to the nose it was already following.
 - The sample clip is run through the real classifier and the real pose function.
 
 That is the point of keeping detection pure. I can regress a threshold without posing for the camera.
@@ -205,8 +218,11 @@ Index extended, middle, ring, and pinky curled, thumb out to the side. The netwo
 **Why can J false-positive?**
 Because I detect "I, and the pinky moved in a hook-like way", not the letter J. If the hand is an I and the pinky travels because the whole hand moved unevenly, the cue can trip. The hold time makes a one-frame blip survivable. It does not make the cue correct. I would say that out loud rather than call it solved.
 
+**Why did meme mode mix my hands up with the background?**
+Hand, face, and pose each returned their own best guess, and the pose rules trusted all three at once. A hand anywhere in the frame was compared with whichever face came back first. "Pointing" could borrow a straight arm that was not the arm of the pointing hand. Pose points the model itself marked as hidden were still used, so a poster or a chair could look like a shrug or crossed arms. `lockSubject` keeps one body, the face on that nose, and only the hands on those wrists. Hidden limbs score as missing.
+
 **How is a meme pose different from a letter?**
-A letter is one hand, a feature vector, and the network (or the user's saved samples). A pose is allowed to use the face and the body, and the decision is a set of geometric predicates with a margin over the other poses. Those predicates use the same width/height correction as the letters, or a 16:9 frame would stretch "near the mouth" differently from "near the chin". Body angles ignore pose depth: MediaPipe's pose `z` is not on the image-plane scale, and folding it into the elbow angle made shrug and crossed arms miss on a real camera. Thinking is "index on the mouth, other fingers in". Pointing up is that same index held up and away from the mouth. Shrug does not look at the hand shape at all; clasped hands is the opposite of a shrug, both wrists together at the chest. They share the hold timer and nothing else. The card that pops up is a monkey photo for that reaction. The README credits each file.
+A letter is one hand, a feature vector, and the network (or the user's saved samples). A pose is allowed to use the face and the body, and the decision is a set of geometric predicates with a margin over the other poses. Those predicates use the same width/height correction as the letters, or a 16:9 frame would stretch "near the mouth" differently from "near the chin". Body angles ignore pose depth: MediaPipe's pose `z` is not on the image-plane scale, and folding it into the elbow angle made shrug and crossed arms miss on a real camera. Thinking is "index on the mouth, other fingers in". Pointing up is that same index held up and away from the mouth. Shrug does not look at the hand shape at all; clasped hands is the opposite of a shrug, both wrists together at the chest. They share the hold timer and nothing else. On a camera frame they also share `lockSubject`, so the hand, the face, and the body have to be the same person before any of those rules run. The card that pops up is a monkey photo for that reaction. The README credits each file.
 
 **How did you test without a camera?**
 Synthetic landmarks and a fake clock. The sample button on the page is the same idea pointed at the UI: it feeds the clip through `classifySign` and `evaluatePoses`. The webcam path is real MediaPipe, but the bugs I care about in the classifier do not require it.

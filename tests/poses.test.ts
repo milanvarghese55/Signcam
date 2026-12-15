@@ -28,7 +28,7 @@ function pointAt(spec: HandSpec, index: number, target: { x: number; y: number }
   return { landmarks: placeLandmarkAt(spec, index, target, size), handedness: 'Right' };
 }
 
-function body(points: Record<number, { x: number; y: number; z: number }>): Landmark[] {
+function body(points: Record<number, { x: number; y: number; z: number; visibility?: number }>): Landmark[] {
   const pose = Array.from({ length: 33 }, () => ({ x: 0, y: 0, z: 0 }));
   for (const [index, point] of Object.entries(points)) pose[Number(index)] = point;
   return pose;
@@ -179,6 +179,21 @@ describe('meme poses', () => {
     });
     const result = evaluatePoses(observe({ pose }));
     expect(result.best?.id).toBe('shrug');
+  });
+
+  it('does not treat hidden arms as a shrug', () => {
+    const pose = body({
+      7: { x: 0.64, y: 0.28, z: 0, visibility: 0.1 },
+      8: { x: 0.36, y: 0.28, z: 0, visibility: 0.1 },
+      11: { x: 0.66, y: 0.36, z: 0, visibility: 0.2 },
+      12: { x: 0.34, y: 0.36, z: 0, visibility: 0.2 },
+      13: { x: 0.8, y: 0.5, z: 0, visibility: 0.1 },
+      14: { x: 0.2, y: 0.5, z: 0, visibility: 0.1 },
+      15: { x: 0.92, y: 0.36, z: 0, visibility: 0.1 },
+      16: { x: 0.08, y: 0.36, z: 0, visibility: 0.1 },
+    });
+    const result = evaluatePoses(observe({ pose }));
+    expect(result.best?.id).not.toBe('shrug');
   });
 
   it('still sees that shrug when pose depth is large and the frame is 16:9', () => {
